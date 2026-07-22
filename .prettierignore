@@ -1,0 +1,7 @@
+# Prettier ignora artefactos generados y dependencias.
+node_modules
+.next
+out
+build
+coverage
+package-lock.json

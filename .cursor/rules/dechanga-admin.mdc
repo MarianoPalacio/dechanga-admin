@@ -1,0 +1,37 @@
+---
+description: Restricciones permanentes de DeChanga Admin (Firebase, Git, TypeScript, FlutterFlow)
+alwaysApply: true
+---
+
+# DeChanga Admin — reglas permanentes
+
+## Firebase y datos
+
+- No modificar Firestore sin aprobación explícita.
+- No modificar Firebase Storage sin aprobación explícita.
+- No crear, editar ni desplegar Cloud Functions sin autorización.
+- No inventar ni alterar estructuras existentes usadas por la app móvil.
+- No leer ni escribir datos reales de producción en etapas no autorizadas.
+- Mantener compatibilidad con FlutterFlow: este panel es independiente y no modifica el proyecto móvil.
+
+## Git y despliegue
+
+- No hacer commits automáticos.
+- No hacer push automáticamente.
+- No configurar remotes ni crear repositorios remotos sin pedido explícito.
+- No hacer deploy automático (Vercel u otros).
+
+## Código
+
+- TypeScript en modo estricto.
+- No utilizar `any` salvo autorización expresa.
+- No usar `@ts-ignore` / `@ts-expect-error` para ocultar errores.
+- No hardcodear secretos, Service Accounts ni API keys.
+- Variables privadas solo en módulos de servidor; nunca en Client Components.
+- No confiar solo en el frontend para autorización administrativa.
+
+## Alcance
+
+- Autorización administrativa futura: Custom Claim `admin=true` (no `users.role`).
+- `users.role` solo admite `contratista` | `prestador` en el dominio comercial móvil.
+- No implementar módulos deshabilitados en `src/config/modules.ts`.
