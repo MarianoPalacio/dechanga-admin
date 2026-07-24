@@ -8,17 +8,18 @@ DeChanga es una app móvil en producción (FlutterFlow) sobre Firebase Authentic
 
 ## Alcance actual
 
-Incluye:
+Incluye (hasta Gate 2.3):
 
 - Base Next.js + TypeScript + Tailwind
-- Env validado (público/privado)
-- Firebase Client/Admin preparados (sin conexión)
-- Auth mock de desarrollo
-- `/login` y `/verifications` (placeholder)
+- Env validado (público/privado) con reglas mock vs Firebase obligatorio
+- Firebase Client/Admin (init diferida; Session API usa Admin Auth)
+- `POST`/`DELETE /api/auth/session` (Session Cookie 8 h, Origin, `admin`, `auth_time`)
+- Auth mock de desarrollo (cookie separada)
+- `/login` y `/verifications` (placeholder; Login UI real pendiente)
 - Health check mínimo
 - Documentación
 
-No incluye: lectura/escritura Firestore/Storage, reglas, Functions, Custom Claims, aprobaciones, dashboard, pagos, ni módulos deshabilitados.
+No incluye aún: Login UI definitivo, asignación de Custom Claims, lectura/escritura Firestore/Storage, reglas, Functions, aprobaciones, dashboard, pagos.
 
 ## Módulos
 
@@ -38,14 +39,27 @@ Solo se implementan pantallas del módulo habilitado.
 
 ## Separación cliente / servidor
 
-| Capa         | Ubicación                       | Uso                                |
-| ------------ | ------------------------------- | ---------------------------------- |
-| Client SDK   | `src/lib/firebase/client.ts`    | Auth de usuario, tokens (futuro)   |
-| Admin SDK    | `src/lib/firebase/admin.ts`     | Tokens, claims, ops admin (futuro) |
-| Env público  | `src/lib/env/client.ts`         | `NEXT_PUBLIC_*`                    |
-| Env privado  | `src/lib/env/server.ts`         | Service Account, mock flag         |
-| Sesión       | `src/lib/auth/session.ts`       | Abstracción reemplazable           |
-| Autorización | `src/lib/auth/authorization.ts` | Guardas servidor                   |
+| Capa            | Ubicación                           | Uso                                           |
+| --------------- | ----------------------------------- | --------------------------------------------- |
+| Client SDK      | `src/lib/firebase/client.ts`        | Auth de usuario, tokens (Gate 2.4 UI)         |
+| Admin SDK       | `src/lib/firebase/admin.ts`         | Tokens/claims; **solo Node.js**, no Edge      |
+| Env público     | `src/lib/env/client.ts`             | `NEXT_PUBLIC_*`                               |
+| Env privado     | `src/lib/env/server.ts`             | Service Account, mock, `AUTH_ALLOWED_ORIGINS` |
+| Orígenes        | `src/lib/auth/origins.ts`           | Allowlist CSRF (Origin en Session API)        |
+| Auth config     | `src/config/auth.ts`                | Nombre cookie, TTL 8 h, política auth_time    |
+| Firebase sesión | `src/lib/auth/firebase-session.ts`  | create/verify/clear Session Cookie            |
+| Sesión          | `src/lib/auth/session.ts`           | Mock o Firebase según flag                    |
+| Autorización    | `src/lib/auth/authorization.ts`     | Guardas servidor                              |
+| Session API     | `src/app/api/auth/session/route.ts` | POST/DELETE, `runtime = "nodejs"`             |
+
+## Cookies (separación de modos)
+
+| Modo     | Cookie                                                                  | Estado                  |
+| -------- | ----------------------------------------------------------------------- | ----------------------- |
+| Mock     | `dechanga_admin_mock_session`                                           | Activa en dev con flag  |
+| Firebase | `dechanga_admin_session` (dev) / `__Host-dechanga_admin_session` (prod) | Emitida por Session API |
+
+TTL sesión administrativa real: **8 horas**.
 
 ## Estructura de carpetas (actual)
 
@@ -55,19 +69,25 @@ src/
     (auth)/login/
     (admin)/verifications/
     api/health/
+    api/auth/session/
   components/layout/
-  config/
+  config/ (app, auth, modules)
   features/
     auth/components|services|schemas/
     verifications/components/
   lib/
-    auth/ (session, authorization, types)
+    auth/ (session, firebase-session, authorization, types, origins)
     env/
     errors/
     firebase/
 docs/
 .cursor/rules/
 ```
+
+## Runtime
+
+Rutas futuras que usen `firebase-admin` deben declarar `export const runtime = "nodejs"`.  
+No usar Edge Runtime con Admin SDK.
 
 ## Estructura futura documentada (aún no creada físicamente)
 

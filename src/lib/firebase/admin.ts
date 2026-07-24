@@ -1,7 +1,13 @@
 /**
  * Inicialización diferida del Firebase Admin SDK.
- * Exclusivo del servidor: validación de tokens, claims, Firestore y Storage administrativos.
- * Nunca importar desde Client Components.
+ * Exclusivo del servidor (Node.js): tokens, claims y ops administrativas futuras.
+ * Nunca importar desde Client Components ni runtime Edge.
+ *
+ * Las Route Handlers que usen este módulo en Gate 2.3+ deben declarar:
+ *   export const runtime = "nodejs";
+ *
+ * Gate 2.3: expone Auth para verifyIdToken / Session Cookies.
+ * No usar Firestore ni Storage en este gate.
  */
 
 import "server-only";
@@ -20,7 +26,7 @@ import { AppError } from "@/lib/errors/app-error";
 
 /**
  * Crea o reutiliza la app Admin evitando múltiples instancias en hot reload.
- * No usa credenciales ficticias: exige configuración real al inicializar.
+ * Solo se ejecuta al invocar esta función. Sin credenciales ficticias ni logs de secretos.
  */
 export function getFirebaseAdminApp(): App {
   const existingApps = getApps();
@@ -52,21 +58,21 @@ export function getFirebaseAdminApp(): App {
 }
 
 /**
- * Auth administrativo (tokens y custom claims). Uso futuro.
+ * Auth administrativo (tokens y custom claims). Uso desde Gate 2.3.
  */
 export function getFirebaseAdminAuth(): Auth {
   return getAuth(getFirebaseAdminApp());
 }
 
 /**
- * Firestore administrativo. Uso futuro: no leer ni escribir en esta etapa.
+ * Firestore administrativo. Stub diferido: no usar en Gate 2.
  */
 export function getFirebaseAdminFirestore(): Firestore {
   return getFirestore(getFirebaseAdminApp());
 }
 
 /**
- * Storage administrativo. Uso futuro: no acceder en esta etapa.
+ * Storage administrativo. Stub diferido: no usar en Gate 2.
  */
 export function getFirebaseAdminStorage(): Storage {
   return getStorage(getFirebaseAdminApp());

@@ -1,12 +1,17 @@
 /**
  * Validación de variables de entorno públicas (prefijo NEXT_PUBLIC_).
  * Seguro de importar desde Client Components.
- * En esta etapa las credenciales Firebase son opcionales porque no hay conexión real.
+ *
+ * La obligatoriedad plena de Firebase se exige desde el servidor cuando el mock
+ * está desactivado (`getServerEnv`).
  */
 
 import { z } from "zod";
 
+import { requiredFirebaseClientEnvNames } from "@/lib/env/firebase-env-names";
 import { optionalConfiguredString } from "@/lib/env/normalize";
+
+export { requiredFirebaseClientEnvNames };
 
 const clientEnvSchema = z.object({
   NEXT_PUBLIC_FIREBASE_API_KEY: optionalConfiguredString,
@@ -22,8 +27,7 @@ export type ClientEnv = z.infer<typeof clientEnvSchema>;
 let cachedClientEnv: ClientEnv | undefined;
 
 /**
- * Lee y valida el esquema público de entorno.
- * No exige credenciales Firebase en esta etapa.
+ * Lee y valida el esquema público de entorno (valores vacíos → undefined).
  */
 export function getClientEnv(): ClientEnv {
   if (cachedClientEnv) {
@@ -49,7 +53,6 @@ export function getClientEnv(): ClientEnv {
 
 /**
  * Indica si todas las variables públicas de Firebase están presentes.
- * Útil antes de inicializar el Client SDK en etapas futuras.
  */
 export function hasFirebaseClientConfig(): boolean {
   const env = getClientEnv();

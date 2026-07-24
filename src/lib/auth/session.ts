@@ -1,7 +1,6 @@
 /**
  * Gestión de sesión administrativa del lado servidor.
- * Hoy solo soporta sesión mock con cookie HTTP-only.
- * Diseñado para reemplazarse por sesión basada en Firebase Auth + Admin SDK.
+ * Soporta modo mock (desarrollo) y Firebase Session Cookie (modo real).
  */
 
 import "server-only";
@@ -9,6 +8,7 @@ import "server-only";
 import { cookies } from "next/headers";
 
 import { appConfig } from "@/config/app";
+import { verifySession } from "@/lib/auth/firebase-session";
 import { AdminSession } from "@/lib/auth/types";
 import { isMockAuthEnabled } from "@/lib/env/server";
 import { AppError } from "@/lib/errors/app-error";
@@ -119,33 +119,32 @@ export async function clearMockSession(): Promise<void> {
 }
 
 /**
- * Obtiene la sesión actual si existe.
- * Abstracción reemplazable: mañana leerá sesión Firebase validada en servidor.
+ * Obtiene la sesión administrativa actual (mock o Firebase).
+ * Los modos no se mezclan: mock solo si el flag lo habilita.
  */
 export async function getAdminSession(): Promise<AdminSession | null> {
-  if (!isMockAuthEnabled()) {
-    // Próxima etapa: validar cookie/sesión Firebase + custom claim admin.
-    return null;
+  if (isMockAuthEnabled()) {
+    const cookieStore = await cookies();
+    const rawValue = cookieStore.get(appConfig.mockSessionCookieName)?.value;
+
+    if (!rawValue) {
+      return null;
+    }
+
+    const payload = deserializeMockSession(rawValue);
+    if (!payload) {
+      await clearMockSession();
+      return null;
+    }
+
+    return {
+      mode: "mock",
+      email: payload.email,
+      displayName: payload.displayName,
+      uid: null,
+      isAdmin: true,
+    };
   }
 
-  const cookieStore = await cookies();
-  const rawValue = cookieStore.get(appConfig.mockSessionCookieName)?.value;
-
-  if (!rawValue) {
-    return null;
-  }
-
-  const payload = deserializeMockSession(rawValue);
-  if (!payload) {
-    await clearMockSession();
-    return null;
-  }
-
-  return {
-    mode: "mock",
-    email: payload.email,
-    displayName: payload.displayName,
-    uid: null,
-    isAdmin: true,
-  };
+  return verifySession();
 }

@@ -1,12 +1,21 @@
 /**
  * Validación de variables de entorno privadas (solo servidor).
  * Nunca importar este módulo desde Client Components.
+ *
+ * Reglas:
+ * - Mock activo (solo fuera de production): Firebase y orígenes pueden faltar.
+ * - Mock inactivo: Firebase cliente+servidor y AUTH_ALLOWED_ORIGINS son obligatorios.
+ * - Production: mock prohibido.
  */
 
 import "server-only";
 
 import { z } from "zod";
 
+import {
+  requiredFirebaseAdminEnvNames,
+  requiredFirebaseClientEnvNames,
+} from "@/lib/env/firebase-env-names";
 import { optionalConfiguredString } from "@/lib/env/normalize";
 import { AppError } from "@/lib/errors/app-error";
 
@@ -19,9 +28,13 @@ const serverEnvSchema = z.object({
   FIREBASE_PROJECT_ID: optionalConfiguredString,
   FIREBASE_CLIENT_EMAIL: optionalConfiguredString,
   FIREBASE_PRIVATE_KEY: optionalConfiguredString,
+  AUTH_ALLOWED_ORIGINS: optionalConfiguredString,
 });
 
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
+export type ServerEnv = z.infer<typeof serverEnvSchema> & {
+  /** Orígenes parseados desde AUTH_ALLOWED_ORIGINS (coma-separados). */
+  authAllowedOrigins: string[];
+};
 
 let cachedServerEnv: ServerEnv | undefined;
 
@@ -33,8 +46,65 @@ export function normalizeFirebasePrivateKey(privateKey: string): string {
 }
 
 /**
+ * Parsea una lista de orígenes separados por coma.
+ */
+export function parseAuthAllowedOrigins(rawValue: string | undefined): string[] {
+  if (!rawValue) {
+    return [];
+  }
+
+  return rawValue
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+}
+
+/**
+ * Construye un error de configuración sin incluir valores sensibles.
+ */
+function missingConfigError(missingNames: string[]): AppError {
+  return new AppError(
+    `Configuración incompleta. Faltan variables de entorno: ${missingNames.join(", ")}.`,
+    {
+      code: "INCOMPLETE_AUTH_ENV",
+      statusCode: 500,
+    },
+  );
+}
+
+/**
+ * Cuando el mock está desactivado, exige Firebase (cliente+servidor) y orígenes.
+ * No registra ni incluye valores de las variables.
+ */
+function assertFirebaseModeConfiguration(data: z.infer<typeof serverEnvSchema>): void {
+  const missingNames: string[] = [];
+
+  for (const name of requiredFirebaseAdminEnvNames) {
+    if (!data[name]) {
+      missingNames.push(name);
+    }
+  }
+
+  const allowedOrigins = parseAuthAllowedOrigins(data.AUTH_ALLOWED_ORIGINS);
+  if (allowedOrigins.length === 0) {
+    missingNames.push("AUTH_ALLOWED_ORIGINS");
+  }
+
+  for (const name of requiredFirebaseClientEnvNames) {
+    const value = process.env[name];
+    if (!value || value.trim().length === 0) {
+      missingNames.push(name);
+    }
+  }
+
+  if (missingNames.length > 0) {
+    throw missingConfigError(missingNames);
+  }
+}
+
+/**
  * Lee y valida el esquema privado de entorno.
- * Bloquea el modo mock si NODE_ENV es production.
+ * Aplica reglas mock vs Firebase sin filtrar secretos en el mensaje.
  */
 export function getServerEnv(): ServerEnv {
   if (cachedServerEnv) {
@@ -47,6 +117,7 @@ export function getServerEnv(): ServerEnv {
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
     FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
     FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
+    AUTH_ALLOWED_ORIGINS: process.env.AUTH_ALLOWED_ORIGINS,
   });
 
   if (!parsed.success) {
@@ -66,7 +137,17 @@ export function getServerEnv(): ServerEnv {
     );
   }
 
-  cachedServerEnv = parsed.data;
+  const mockEnabled = parsed.data.NODE_ENV !== "production" && parsed.data.ADMIN_AUTH_MOCK_ENABLED;
+
+  if (!mockEnabled) {
+    assertFirebaseModeConfiguration(parsed.data);
+  }
+
+  cachedServerEnv = {
+    ...parsed.data,
+    authAllowedOrigins: parseAuthAllowedOrigins(parsed.data.AUTH_ALLOWED_ORIGINS),
+  };
+
   return cachedServerEnv;
 }
 

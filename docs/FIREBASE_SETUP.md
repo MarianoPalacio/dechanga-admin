@@ -1,6 +1,6 @@
 # Firebase setup — DeChanga Admin
 
-Guía **documental** (no ejecutar conexión a producción en esta etapa).
+Guía de configuración. **Gate 2.2 no ejecuta conexión real** a Firebase (sin login, sin Admin calls, sin Firestore/Storage).
 
 ## Variables públicas (Client SDK)
 
@@ -13,7 +13,7 @@ Guía **documental** (no ejecutar conexión a producción en esta etapa).
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Messaging  |
 | `NEXT_PUBLIC_FIREBASE_APP_ID`              | App web    |
 
-Solo estas pueden llegar al navegador. No incluyen Service Account ni private keys.
+Solo estas pueden llegar al navegador.
 
 ## Variables privadas (Admin SDK)
 
@@ -23,9 +23,25 @@ Solo estas pueden llegar al navegador. No incluyen Service Account ni private ke
 | `FIREBASE_CLIENT_EMAIL` | Email de la Service Account               |
 | `FIREBASE_PRIVATE_KEY`  | Clave privada (con `\n` escapados en env) |
 
-Solo servidor. Nunca `NEXT_PUBLIC_`. Nunca en Client Components.
+Solo servidor Node.js. Nunca `NEXT_PUBLIC_`.
 
 Al inicializar, el código reemplaza `\\n` por saltos de línea reales.
+
+## Orígenes (CSRF / Session API)
+
+| Variable               | Uso                                                    |
+| ---------------------- | ------------------------------------------------------ |
+| `AUTH_ALLOWED_ORIGINS` | Lista separada por comas (ej. `http://localhost:3000`) |
+
+Obligatoria cuando el mock está apagado. Helpers: `src/lib/auth/origins.ts`.
+
+## Reglas de obligatoriedad
+
+| Condición                   | Firebase cliente/servidor | `AUTH_ALLOWED_ORIGINS` |
+| --------------------------- | ------------------------- | ---------------------- |
+| Mock `true` y no production | Opcional                  | Opcional               |
+| Mock `false`                | **Obligatorio**           | **Obligatorio**        |
+| `NODE_ENV=production`       | Mock **bloqueado**        | Según modo real        |
 
 ## Service Account
 
@@ -34,52 +50,186 @@ Al inicializar, el código reemplaza `\\n` por saltos de línea reales.
 3. Mapear `project_id`, `client_email`, `private_key` a las variables privadas.
 4. Rotar si se filtra. No commitear el JSON.
 
-## Firebase Authentication
+## Session Cookie (configurada en código)
 
-Flujo futuro previsto:
+Definida en `src/config/auth.ts` (no vía env):
 
-1. Login en cliente con Firebase Auth (email/password u otro proveedor aprobado).
-2. Obtener ID Token.
-3. Enviar el token al servidor (cookie/sesión segura; diseño en etapa siguiente).
-4. Validar token con Admin SDK.
-5. Verificar Custom Claim `admin === true`.
-6. Renovar/forzar refresh del token del cliente **después** de asignar claims (si no, el token viejo no los incluye).
+| Entorno          | Nombre                          |
+| ---------------- | ------------------------------- |
+| Desarrollo       | `dechanga_admin_session`        |
+| Producción HTTPS | `__Host-dechanga_admin_session` |
 
-## Firebase Admin SDK
+- TTL: **8 horas**
+- Emisión/verificación: Gate 2.3 (`createSessionCookie` / `verifySessionCookie`)
+- Antes de emitir: `auth_time` del ID Token ≤ **5 minutos**
 
-Usos previstos (servidor):
+## Firebase Authentication (flujo Gate 2.3+)
 
-- `verifyIdToken`
-- Lectura de custom claims
-- Operaciones administrativas Firestore/Storage autorizadas
-
-Inicialización: diferida en `src/lib/firebase/admin.ts`, reutilizando la app en hot reload.
+1. Login cliente: `signInWithEmailAndPassword`
+2. Obtener ID Token (sin `localStorage`)
+3. `POST /api/auth/session` con validación de Origin
+4. `verifyIdToken` + `auth_time` + claim `admin === true`
+5. `createSessionCookie` → cookie httpOnly
+6. Rutas admin: `verifySessionCookie` en Node.js (`runtime = "nodejs"`)
 
 ## Custom Claim `admin=true`
 
-- Fuente de verdad de autorización del panel.
-- No usar `users.role` (`contratista` / `prestador`) para admins.
-- Asignación de claims: proceso controlado (fuera o en etapa autorizada).
-- Tras asignar: el usuario debe refrescar el ID Token.
+- Fuente de verdad de autorización del panel administrativo.
+- **No** se configura en Firestore (`users.role` es solo `contratista` | `prestador`).
+- **No** se asigna desde la consola de usuarios de Firebase (no hay toggle de claims ahí).
+- Es un **custom claim** de Firebase Authentication, gestionado con Admin SDK (`setCustomUserClaims`).
 
-## Separación de credenciales
+### Asignar el claim (herramienta local)
 
-```text
-Navegador  → Client SDK + NEXT_PUBLIC_*
-Servidor   → Admin SDK + FIREBASE_* (Service Account)
+Requisitos:
+
+- Usuario **ya existente** en Firebase Authentication (mismo proyecto).
+- Variables `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` en `.env.local` (o el entorno).
+- Si `ADMIN_AUTH_MOCK_ENABLED=false`, también aplican el resto de variables obligatorias de Gate 2.2.
+
+Comando (no hardcodear emails en el repo):
+
+```bash
+npm run admin:set-claim -- "correo@dominio.com"
 ```
+
+El script:
+
+1. Muestra el correo (enmascarado) y pide escribir exactamente `CONFIRMAR`.
+2. Busca el usuario por email (`getUserByEmail`).
+3. Preserva los custom claims existentes y agrega/actualiza `admin: true`.
+4. Confirma en pantalla solo email/UID enmascarados y `admin: true`.
+
+Después de cambiar claims, el usuario **debe volver a autenticarse** o renovar el ID Token (`getIdToken(true)`). Un token emitido antes del cambio **no** incluye el claim nuevo; la Session API lo rechazará con 403 hasta renovar.
+
+### Retirar el claim (futuro)
+
+Aún no hay script de remoción en este repo. El procedimiento futuro sería volver a `setCustomUserClaims` preservando el resto de claims y omitiendo `admin`, o fijando `admin: false`, y luego forzar re-login / refresh del token. No ejecutar cambios ad hoc sin proceso aprobado.
+
+## Runtime
+
+Firebase Admin **solo Node.js**. No Edge.
+
+## Revocación
+
+- Logout normal: clear cookie (+ signOut cliente). Sin `revokeRefreshTokens` por defecto.
+- Revocación fuerte: incidentes / bajas.
+
+## App Check
+
+Fuera de alcance de Gate 2.
 
 ## Modo mock
 
 `ADMIN_AUTH_MOCK_ENABLED=true` permite UI sin Firebase.  
-Debe ser `false` (o ausente) en production. El código **bloquea** mock si `NODE_ENV === "production"`.
+Bloqueado si `NODE_ENV === "production"`.  
+Cookie mock distinta: `dechanga_admin_mock_session`.
 
-## Pasos futuros de conexión (orden sugerido)
+## Login UI real (flujo del navegador)
 
-1. Proyecto Firebase de **no producción** o proyecto dedicado de staging, si existe.
-2. Completar `.env.local` (nunca en Git).
-3. Probar init Client y Admin en desarrollo.
-4. Implementar login real + validación servidor + claim admin.
-5. Retirar el mock.
-6. Solo entonces evaluar acceso controlado a datos de verificaciones.
-7. Producción únicamente con aprobación explícita.
+Con `ADMIN_AUTH_MOCK_ENABLED=false` y variables Firebase configuradas:
+
+```text
+/login
+  → signInWithEmailAndPassword (Client SDK)
+  → user.getIdToken(true)
+  → POST /api/auth/session { idToken }
+  → Session Cookie httpOnly
+  → /verifications
+```
+
+Logout:
+
+```text
+DELETE /api/auth/session → signOut(Client SDK) → /login
+```
+
+Protección de `/verifications`: layout `(admin)` llama `requireAdminSession()` → `getAdminSession()` → `verifySessionCookie` + claim `admin`. No alcanza con estar logueado solo en el Client SDK.
+
+### Prueba manual del flujo completo
+
+```bash
+npm run dev
+```
+
+1. Abrir `http://localhost:3000/login`.
+2. Ingresar con el usuario administrador (claim `admin=true`).
+3. En DevTools → Network: `POST /api/auth/session` debe ser **200**.
+4. Debe redirigir a `/verifications` y mostrar “Sesión administrativa activa”.
+5. Recargar `/verifications`: la sesión debe persistir (cookie).
+6. Cerrar sesión → `/login`.
+7. Abrir `/verifications` sin cookie → redirect a `/login`.
+
+Casos negativos (mensaje genérico en UI, sin detalles internos):
+
+- Contraseña incorrecta.
+- Usuario sin `admin=true` (session API 403 → signOut + error genérico).
+- Acceso directo a `/verifications` sin cookie.
+
+## Session API (Gate 2.3)
+
+| Método   | Ruta                | Efecto                                  |
+| -------- | ------------------- | --------------------------------------- |
+| `POST`   | `/api/auth/session` | Crea Session Cookie desde `{ idToken }` |
+| `DELETE` | `/api/auth/session` | Borra Session Cookie (logout)           |
+
+Requisitos: `runtime = "nodejs"`, Origin en `AUTH_ALLOWED_ORIGINS`, Firebase Admin configurado, claim `admin=true`, `auth_time` ≤ 5 minutos.
+
+Helpers: `createSession` / `verifySession` / `clearSession` en `src/lib/auth/firebase-session.ts`.
+
+### Pruebas manuales (sin loguear tokens)
+
+Preparación:
+
+```bash
+# .env.local con Firebase real + mock apagado, por ejemplo:
+ADMIN_AUTH_MOCK_ENABLED=false
+AUTH_ALLOWED_ORIGINS=http://localhost:3000
+# + NEXT_PUBLIC_FIREBASE_* y FIREBASE_*
+npm run dev
+```
+
+Obtener un ID Token solo en herramientas locales (Auth client / script propio). **No** pegar tokens en chats ni commits.
+
+| Caso                  | Cómo                                            | Esperado                                     |
+| --------------------- | ----------------------------------------------- | -------------------------------------------- |
+| Origin ausente        | `POST` sin header `Origin`                      | **403**                                      |
+| Origin no permitido   | `Origin: http://evil.example`                   | **403**                                      |
+| Content-Type inválido | `POST` sin `application/json`                   | **401**                                      |
+| Body inválido         | `{}` o sin `idToken`                            | **401**                                      |
+| Token inválido        | `idToken` inventado                             | **401**                                      |
+| Token vencido         | ID Token expirado                               | **401**                                      |
+| Sin claim admin       | Usuario Auth válido sin `admin=true`            | **403**                                      |
+| `auth_time` > 5 min   | Token válido pero login antiguo                 | **401**                                      |
+| Cookie inexistente    | Visitar `/verifications` sin cookie (mock off)  | redirect `/login`                            |
+| Cookie válida         | Tras `POST` exitoso, abrir `/verifications`     | **200** área privada                         |
+| Logout                | `DELETE /api/auth/session` con Origin permitido | **200**; luego área privada redirige a login |
+
+Ejemplos (reemplazar `ID_TOKEN` localmente):
+
+```bash
+# 403 — origen inválido
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -X POST http://localhost:3000/api/auth/session \
+  -H "Origin: http://evil.example" \
+  -H "Content-Type: application/json" \
+  -d '{"idToken":"x"}'
+
+# 401 — token inválido (con origen permitido)
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -X POST http://localhost:3000/api/auth/session \
+  -H "Origin: http://localhost:3000" \
+  -H "Content-Type: application/json" \
+  -d '{"idToken":"token-invalido"}'
+
+# 200 — logout (borra cookie; no revoca refresh tokens)
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -X DELETE http://localhost:3000/api/auth/session \
+  -H "Origin: http://localhost:3000"
+```
+
+## Pasos siguientes
+
+1. Gate 2.4 — Login UI real (Client Auth → POST session).
+2. Asignación del primer admin (proceso aprobado).
+3. Lectura controlada de verificaciones (otro gate).

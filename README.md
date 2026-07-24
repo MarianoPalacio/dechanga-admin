@@ -2,42 +2,42 @@
 
 Panel web administrativo independiente para operaciones internas de **DeChanga**.
 
-No forma parte del proyecto FlutterFlow. No modifica la aplicación móvil. En esta etapa no se conecta al Firebase de producción.
+No forma parte del proyecto FlutterFlow. No modifica la aplicación móvil.
 
 ## Estado actual
 
-Fundación técnica (etapa 1):
+**Gate 2.4 — Login UI real** (Session Cookie + Client Auth):
 
-- Next.js App Router + TypeScript estricto + Tailwind CSS
-- Módulos de Firebase Client/Admin preparados (inicialización diferida, sin conexión real)
-- Validación de entorno con Zod
-- Autenticación **mock** solo para desarrollo
-- Login público y placeholder privado de verificaciones
-- Documentación de arquitectura, seguridad y setup Firebase
+- Login: email/contraseña → ID Token → `POST /api/auth/session` → `/verifications`
+- Logout: `DELETE /api/auth/session` + `signOut`
+- Protección server-side de rutas admin vía `getAdminSession()`
+- Placeholder de verificaciones sin Firestore
+- Mock solo si `ADMIN_AUTH_MOCK_ENABLED=true`
 
 ## Requisitos
 
 - **Node.js:** `>=20.9.0` (recomendado: **22 LTS**)
 - npm 10+
-- No se requieren credenciales Firebase para desarrollo en modo mock
+- En modo mock no se requieren credenciales Firebase
 
 ## Instalación
 
 ```bash
-# Usar Node 22 LTS en la sesión actual (ejemplo con nvm; no cambia el default global)
 nvm use 22
-
 npm install
 cp .env.example .env.local
 ```
 
-En `.env.local` para esta etapa alcanza con:
+Para desarrollo local con mock:
 
 ```bash
 ADMIN_AUTH_MOCK_ENABLED=true
+AUTH_ALLOWED_ORIGINS=http://localhost:3000
 ```
 
-No pegues secretos reales en el repositorio.
+Cuando el mock esté apagado, son obligatorias todas las variables `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_*` y `AUTH_ALLOWED_ORIGINS`.
+
+No pegues secretos reales en el repositorio. No modifiques archivos versionados con claves.
 
 ## Comandos
 
@@ -55,31 +55,41 @@ No pegues secretos reales en el repositorio.
 
 Ver `.env.example` y `docs/FIREBASE_SETUP.md`.
 
-- Variables `NEXT_PUBLIC_*`: Client SDK (navegador)
-- Variables `FIREBASE_*`: Admin SDK (solo servidor)
-- `ADMIN_AUTH_MOCK_ENABLED`: sesión simulada; **prohibida en production**
+- `NEXT_PUBLIC_*`: Client SDK (navegador)
+- `FIREBASE_*`: Admin SDK (solo servidor, Node.js)
+- `AUTH_ALLOWED_ORIGINS`: orígenes permitidos (CSRF en Gate 2.3), separados por coma
+- `ADMIN_AUTH_MOCK_ENABLED`: mock solo desarrollo; **prohibido en production**
+
+## Sesión administrativa (preparada)
+
+| Parámetro              | Valor                           |
+| ---------------------- | ------------------------------- |
+| Cookie (dev)           | `dechanga_admin_session`        |
+| Cookie (prod HTTPS)    | `__Host-dechanga_admin_session` |
+| TTL                    | **8 horas**                     |
+| Cookie mock (separada) | `dechanga_admin_mock_session`   |
+
+La Session Cookie de Firebase se implementa en Gate 2.3.
 
 ## Ejecución en modo mock
 
 1. `ADMIN_AUTH_MOCK_ENABLED=true` en `.env.local`
 2. `npm run dev`
-3. Abrir `/login`
-4. Ingresar cualquier email/contraseña de forma (la contraseña no se guarda)
-5. Acceder a `/verifications` con cookie HTTP-only de desarrollo
+3. Abrir `/login` e ingresar email/contraseña de forma (no se guardan)
+4. Acceder a `/verifications`
 
 ## Advertencia de seguridad
 
 - **Nunca** commits de Service Accounts, private keys ni `.env` con secretos
-- El modo mock **no** es autenticación real
-- No apuntar a producción hasta que el equipo lo autorice explícitamente
+- El modo mock **no** es autenticación segura
+- Este panel apunta al mismo proyecto Firebase de producción: no escribir datos ni crear usuarios sin aprobación
+- Todavía no hay Custom Claims ni usuario administrador del panel
 
-## Próximos pasos
+## Próximos pasos (Gate 2.4+)
 
-1. Conectar Firebase Client Auth (sin usar producción hasta estar listo)
-2. Validar ID Token con Admin SDK en servidor
-3. Exigir Custom Claim `admin=true`
-4. Sesión segura de servidor reemplazando el mock
-5. Lectura controlada de `identity_verifications` (solo con aprobación)
+1. Login UI real (Client Auth → `POST /api/auth/session`)
+2. Asignación controlada del primer administrador (proceso humano)
+3. Lectura controlada de verificaciones (solo con aprobación)
 
 ## Documentación
 

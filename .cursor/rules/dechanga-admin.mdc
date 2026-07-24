@@ -13,6 +13,20 @@ alwaysApply: true
 - No inventar ni alterar estructuras existentes usadas por la app móvil.
 - No leer ni escribir datos reales de producción en etapas no autorizadas.
 - Mantener compatibilidad con FlutterFlow: este panel es independiente y no modifica el proyecto móvil.
+- Firebase Admin solo en runtime Node.js (`export const runtime = "nodejs"`); nunca Edge.
+- No ejecutar llamadas a Firebase en gates que solo preparan infraestructura.
+
+## Autenticación
+
+- Autorización administrativa: Custom Claim `admin=true` (no `users.role`).
+- `users.role` solo admite `contratista` | `prestador` en el dominio comercial móvil.
+- Cookie mock y cookie Firebase son distintas; no mezclar modos.
+- TTL sesión administrativa: 8 horas (config tipada).
+- Gate 2.3: validar `auth_time` ≤ 5 minutos antes de Session Cookie.
+- Validar Origin (`AUTH_ALLOWED_ORIGINS`) en Session API; SameSite no basta.
+- Logout normal: clear cookie; no revocar refresh tokens salvo incidente/baja.
+- App Check fuera de Gate 2.
+- Mock solo en desarrollo; bloqueado en production.
 
 ## Git y despliegue
 
@@ -29,9 +43,4 @@ alwaysApply: true
 - No hardcodear secretos, Service Accounts ni API keys.
 - Variables privadas solo en módulos de servidor; nunca en Client Components.
 - No confiar solo en el frontend para autorización administrativa.
-
-## Alcance
-
-- Autorización administrativa futura: Custom Claim `admin=true` (no `users.role`).
-- `users.role` solo admite `contratista` | `prestador` en el dominio comercial móvil.
 - No implementar módulos deshabilitados en `src/config/modules.ts`.

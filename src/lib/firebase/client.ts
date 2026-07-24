@@ -2,6 +2,7 @@
  * Inicialización diferida del Firebase Client SDK.
  * Solo para uso en el navegador: Auth, tokens y operaciones explícitamente permitidas.
  * No incluye credenciales privadas ni Service Accounts.
+ * No ejecuta sign-in ni llamadas de red por el solo hecho de importar este módulo.
  */
 
 import { FirebaseApp, getApp, getApps, initializeApp } from "firebase/app";
@@ -12,7 +13,8 @@ import { AppError } from "@/lib/errors/app-error";
 
 /**
  * Crea o reutiliza la app Firebase del cliente.
- * Falla de forma controlada si faltan variables públicas.
+ * Solo se ejecuta al llamar esta función (no en build por importación).
+ * Falla de forma controlada si faltan variables públicas (sin loguear valores).
  */
 export function getFirebaseClientApp(): FirebaseApp {
   if (getApps().length > 0) {
@@ -43,7 +45,6 @@ export function getFirebaseClientApp(): FirebaseApp {
 
 /**
  * Obtiene la instancia de Auth del cliente (inicialización diferida).
- * No se usa en esta etapa: queda preparado para la conexión real.
  */
 export function getFirebaseClientAuth(): Auth {
   return getAuth(getFirebaseClientApp());

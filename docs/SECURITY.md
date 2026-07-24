@@ -8,21 +8,27 @@
 4. Uso accidental del proyecto Firebase de producción.
 5. Mock de autenticación habilitado en un entorno público.
 6. Confundir `users.role` con autorización administrativa.
+7. Convertir un ID Token antiguo en una sesión larga (session fixation / token replay).
+8. CSRF sobre creación/destrucción de Session Cookie.
 
 ## No confiar solo en el frontend
 
 Ocultar enlaces o páginas en React **no** es autorización.  
 Toda ruta sensible debe revalidar sesión/token y claim admin en el **servidor**.
 
-## Validación de ID Token (futuro)
+## Validación de ID Token (Gate 2.3)
 
-El servidor debe verificar el ID Token con Firebase Admin SDK (`verifyIdToken`).  
-Rechazar tokens ausentes, inválidos o expirados.
+El servidor verifica el ID Token con Firebase Admin SDK (`verifyIdToken`) en `POST /api/auth/session`.  
+Rechazar tokens ausentes, inválidos o expirados (**401**).
+
+Además se valida `auth_time`: la autenticación no puede tener más de **5 minutos** antes de emitir la Session Cookie de **8 horas** (**401**).
 
 ## Custom Claim `admin`
 
-Además del token válido, exigir `admin === true`.  
-Sin ese claim, denegar el acceso aunque el usuario exista en Firebase Auth.
+Además del token válido, exigir `admin === true` (**403** si falta).  
+Sin ese claim, denegar aunque el usuario exista en Firebase Auth.
+
+**Estado:** la API ya exige el claim; la **asignación** del primer administrador sigue pendiente (proceso humano).
 
 ## Protección de credenciales
 
@@ -30,34 +36,54 @@ Sin ese claim, denegar el acceso aunque el usuario exista en Firebase Auth.
 - No commitear `.env` reales ni JSON de Service Account.
 - Privadas solo en `src/lib/env/server.ts` y consumidores servidor.
 - Rotación ante sospecha de filtración.
+- Errores de configuración listan **nombres** de variables faltantes, nunca valores.
 
 ## Separación cliente / servidor
 
 - Client SDK: operaciones de usuario explícitas.
 - Admin SDK: nunca importar en Client Components ni exponer al bundle del navegador.
-- Módulos exclusivos de servidor (`firebase/admin`, `env/server`, sesión/autorización) usan `import "server-only"`.
+- Admin SDK solo en **runtime Node.js** (no Edge).
+- Módulos exclusivos de servidor usan `import "server-only"`.
 
-## Cookie mock de desarrollo (limitaciones)
+## Cookies
 
-La sesión mock actual usa una cookie HTTP-only cuyo valor es JSON en Base64 **sin firma ni HMAC**.
+### Mock (desarrollo)
 
-Implicaciones:
+- Nombre: `dechanga_admin_mock_session`
+- Payload Base64 **sin firma**; falsificable
+- Solo con `ADMIN_AUTH_MOCK_ENABLED` y fuera de production
+- No es autenticación segura
 
-- El contenido **puede falsificarse** si alguien conoce el formato y puede fijar la cookie.
-- **No** representa una autenticación segura ni un control de acceso de producción.
-- Sirve **únicamente** para navegación y pruebas locales del panel.
-- `ADMIN_AUTH_MOCK_ENABLED` está **bloqueado** cuando `NODE_ENV === "production"`.
-- Será reemplazada por una sesión validada en servidor con Firebase Admin SDK (ID Token + Custom Claim `admin=true`).
+### Firebase Session Cookie (Gate 2.3)
 
-No implementar firma de la cookie mock: el camino correcto es retirar el mock.
+- Dev: `dechanga_admin_session`
+- Prod HTTPS: `__Host-dechanga_admin_session`
+- TTL: **8 horas**
+- Atributos: `httpOnly`, `sameSite=lax`, `path=/`, `secure` en production
+- Emisión: `POST /api/auth/session`; borrado: `DELETE /api/auth/session`
+- Nunca devolver el valor de la cookie ni el ID Token en JSON
+
+## CSRF y orígenes
+
+- Allowlist: `AUTH_ALLOWED_ORIGINS` (ej. `http://localhost:3000`)
+- Helpers en `src/lib/auth/origins.ts`
+- `POST`/`DELETE /api/auth/session` validan `Origin` (**403** si falta o no coincide)
+- `SameSite` **no** es la única protección
+
+## Revocación
+
+- Logout normal: borrar Session Cookie (+ `signOut` en cliente). **No** revocar refresh tokens por defecto.
+- Revocación fuerte (`revokeRefreshTokens` / `verifySessionCookie(..., true)`): reservada para incidentes o bajas de administrador.
+
+## App Check
+
+Fuera de alcance de Gate 2. Reevaluar más adelante si hay abuso de Auth.
 
 ## Riesgos de usar producción
 
-- Borrados o lecturas masivas irreversibles.
-- Impacto en usuarios reales de la app móvil.
-- Contaminación de datos de verificación.
-
-Hasta nueva orden: **no conectar producción**.
+- El panel comparte el proyecto Firebase de la app móvil en producción.
+- No escribir Firestore/Storage, no crear usuarios, no tocar reglas/Functions sin aprobación.
+- Gate 2.3 usa Firebase Auth Admin solo para Session Cookies (verify/create/clear). Sin Firestore/Storage.
 
 ## Documentos sensibles
 

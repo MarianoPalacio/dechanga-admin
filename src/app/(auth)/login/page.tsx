@@ -1,5 +1,6 @@
 /**
  * Pantalla pública de acceso a DeChanga Admin.
+ * Si ya hay Session Cookie administrativa válida, redirige al área privada.
  */
 
 import { redirect } from "next/navigation";
@@ -12,7 +13,7 @@ import { isMockAuthEnabled } from "@/lib/env/server";
 export const dynamic = "force-dynamic";
 
 /**
- * Muestra el login y, en desarrollo, el aviso de modo mock.
+ * Muestra el login o redirige si la sesión administrativa ya existe.
  */
 export default async function LoginPage() {
   const session = await getAdminSession();

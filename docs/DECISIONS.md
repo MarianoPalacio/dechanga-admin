@@ -162,3 +162,56 @@ Formato: fecha, contexto, decisión, consecuencias.
 **Decisión:** Declarar `export const dynamic = "force-dynamic"` en la home, login y layout admin.
 
 **Impacto:** Las páginas dependientes de cookies/sesión se evalúan por request. Ligero costo de no cachear HTML estático en esas rutas, aceptable para un panel admin.
+
+---
+
+## ADR-013 — Gate 2.2: infraestructura Firebase sin conexión real
+
+**Fecha:** 2026-07-22  
+**Estado:** Aceptada
+
+**Contexto:** Preparar Session API (Gate 2.3) sin llamar a Firebase, sin claims ni usuarios, sobre el mismo proyecto de producción que la app móvil.
+
+**Decisión:**
+
+- Validación condicional: mock activo → Firebase opcional; mock off → Firebase cliente+servidor + `AUTH_ALLOWED_ORIGINS` obligatorios.
+- Cookie Firebase tipada en `src/config/auth.ts`: `dechanga_admin_session` / `__Host-dechanga_admin_session`, TTL **8 horas**.
+- Cookie mock separada (`dechanga_admin_mock_session`).
+- Allowlist de orígenes + helpers `origins.ts` (sin Route Handlers aún).
+- Admin SDK solo Node.js; App Check fuera de alcance.
+- Logout normal no revoca refresh tokens; revocación fuerte solo incidentes/bajas.
+
+**Impacto:** Base lista para Gate 2.3. Build y mock local siguen sin secretos. Fallo claro si se apaga el mock sin configurar env.
+
+---
+
+## ADR-014 — Gate 2.3: validar `auth_time` ≤ 5 minutos antes de Session Cookie
+
+**Fecha:** 2026-07-22  
+**Estado:** Aceptada (implementada)
+
+**Contexto:** Un ID Token válido podría emitirse mucho después del login y convertirse en una sesión de 8 horas.
+
+**Decisión:** Antes de `createSessionCookie`, comprobar `decodedToken.auth_time` y rechazar si la autenticación tiene más de **5 minutos**. Constante en `authSessionConfig.maxAuthAgeSeconds`.
+
+**Impacto:** Reduce replay de tokens antiguos. Obliga a un login reciente para obtener sesión administrativa.
+
+---
+
+## ADR-015 — Gate 2.3: Session API con Firebase Session Cookies
+
+**Fecha:** 2026-07-22  
+**Estado:** Aceptada
+
+**Contexto:** Intercambiar ID Token del cliente por cookie httpOnly verificable en servidor.
+
+**Decisión:**
+
+- `POST /api/auth/session` y `DELETE /api/auth/session` con `runtime = "nodejs"`.
+- Validar Origin + Content-Type (POST) + body Zod `{ idToken }`.
+- `verifyIdToken` → `admin === true` → `auth_time` ≤ 5 min → `createSessionCookie` (8 h).
+- `getAdminSession` en modo real usa `verifySessionCookie` (sin checkRevoked continuo).
+- Logout: solo borrar cookie; no `revokeRefreshTokens`.
+- Respuestas 200/401/403/500 sin devolver tokens.
+
+**Impacto:** Base lista para Login UI (Gate 2.4). Sin Firestore/Storage. Requiere claim admin y env Firebase para el camino real.
