@@ -93,20 +93,28 @@ No usar Edge Runtime con Admin SDK.
 
 Cuando haga falta, se podrán agregar sin sobrearquitectura previa:
 
-- `features/verifications/services/` — acceso Admin a verificaciones
-- `features/verifications/types/` y `schemas/` — contratos de dominio
-- `components/auth/` y `components/ui/` — piezas reutilizables
+- `features/verifications/components/` — UI de detalle / acciones (Gate posterior)
 - `src/types/` — tipos compartidos transversales
 - `scripts/` — solo con scripts reales versionados
 
+Ya existe (Gate 3.1): `features/verifications/{types,schemas,services,components}` para listado de solo lectura.
+
 ## Estructura existente de Firestore (solo documentación)
 
-No leer ni escribir en esta etapa.
+Rutas de datos usadas por la app móvil (no inventadas por este panel):
 
 ```text
 users/{uid}
 users/{uid}/identity_verifications/{verificationId}
 ```
+
+### Gate 3.1 — lectura administrativa
+
+- **Consulta:** `collectionGroup("identity_verifications").where("status", "==", "pending_review").limit(50)`
+- **Orden:** en memoria por fecha de envío descendente (evita índice compuesto `status + orderBy` en este Gate)
+- **Enriquecimiento:** `firestore.getAll` sobre `users/{uid}` para nombre/email (batch, no N+1 por fila)
+- **UI:** no muestra DNI, paths de fotos, URLs sensibles, teléfono ni dirección
+- **Estado pendiente real:** `pending_review` (no `pending`; ver ADR-016)
 
 Campos actuales de verificación:
 

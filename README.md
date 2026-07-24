@@ -6,19 +6,18 @@ No forma parte del proyecto FlutterFlow. No modifica la aplicación móvil.
 
 ## Estado actual
 
-**Gate 2.4 — Login UI real** (Session Cookie + Client Auth):
+**Gate 3.1 — Listado de verificaciones pendientes (solo lectura):**
 
-- Login: email/contraseña → ID Token → `POST /api/auth/session` → `/verifications`
-- Logout: `DELETE /api/auth/session` + `signOut`
-- Protección server-side de rutas admin vía `getAdminSession()`
-- Placeholder de verificaciones sin Firestore
-- Mock solo si `ADMIN_AUTH_MOCK_ENABLED=true`
+- Auth administrativa con Firebase Session Cookie + claim `admin=true`
+- `/verifications` lista documentos `identity_verifications` con `status == "pending_review"`
+- Lectura vía Firebase Admin SDK (collection group), límite 50
+- Sin aprobar/rechazar, sin Storage, sin edición de usuarios
 
 ## Requisitos
 
 - **Node.js:** `>=20.9.0` (recomendado: **22 LTS**)
 - npm 10+
-- En modo mock no se requieren credenciales Firebase
+- Credenciales Firebase Client + Admin configuradas (salvo modo mock)
 
 ## Instalación
 
@@ -28,7 +27,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Para desarrollo local con mock:
+Para desarrollo local con mock (sin Firestore real):
 
 ```bash
 ADMIN_AUTH_MOCK_ENABLED=true
@@ -46,6 +45,7 @@ No pegues secretos reales en el repositorio. No modifiques archivos versionados 
 | `npm run dev`          | Servidor de desarrollo      |
 | `npm run lint`         | ESLint                      |
 | `npm run typecheck`    | TypeScript (`tsc --noEmit`) |
+| `npm run test`         | Tests unitarios (`tsx`)     |
 | `npm run build`        | Build de producción         |
 | `npm run format`       | Prettier (escribe)          |
 | `npm run format:check` | Prettier (verifica)         |
@@ -57,10 +57,10 @@ Ver `.env.example` y `docs/FIREBASE_SETUP.md`.
 
 - `NEXT_PUBLIC_*`: Client SDK (navegador)
 - `FIREBASE_*`: Admin SDK (solo servidor, Node.js)
-- `AUTH_ALLOWED_ORIGINS`: orígenes permitidos (CSRF en Gate 2.3), separados por coma
+- `AUTH_ALLOWED_ORIGINS`: orígenes permitidos (CSRF), separados por coma
 - `ADMIN_AUTH_MOCK_ENABLED`: mock solo desarrollo; **prohibido en production**
 
-## Sesión administrativa (preparada)
+## Sesión administrativa
 
 | Parámetro              | Valor                           |
 | ---------------------- | ------------------------------- |
@@ -69,27 +69,57 @@ Ver `.env.example` y `docs/FIREBASE_SETUP.md`.
 | TTL                    | **8 horas**                     |
 | Cookie mock (separada) | `dechanga_admin_mock_session`   |
 
-La Session Cookie de Firebase se implementa en Gate 2.3.
+## Verificaciones pendientes (Gate 3.1)
 
-## Ejecución en modo mock
+| Aspecto        | Valor                                                                 |
+| -------------- | --------------------------------------------------------------------- |
+| Ruta UI        | `/verifications`                                                      |
+| Colección      | collection group `identity_verifications` (`users/{uid}/…`)           |
+| Filtro         | `status == "pending_review"`                                          |
+| Límite         | 50                                                                    |
+| Orden          | en memoria (fecha de envío desc.)                                     |
+| Datos de usuario | batch `users/{uid}` (nombre/email)                                 |
 
-1. `ADMIN_AUTH_MOCK_ENABLED=true` en `.env.local`
-2. `npm run dev`
-3. Abrir `/login` e ingresar email/contraseña de forma (no se guardan)
-4. Acceder a `/verifications`
+Documento de prueba seguro (Firestore Console), sin DNI ni imágenes reales:
+
+```text
+users/{test-user-id}/identity_verifications/{auto-id}
+{
+  uid: "test-user-id",
+  status: "pending_review",
+  privacy_accepted: true,
+  privacy_accepted_at: <Timestamp actual>,
+  terms_accepted: true,
+  terms_accepted_at: <Timestamp actual>
+}
+```
+
+Opcional en `users/{test-user-id}`: `email`, `first_name`, `last_name` (campos tolerantes; no asumir un único naming).
+
+## Validación manual sugerida
+
+1. `npm run dev`
+2. Login con admin real (`ADMIN_AUTH_MOCK_ENABLED=false`)
+3. Abrir `/verifications`
+4. Confirmar solo filas con estado pendiente de revisión
+5. Sin datos: mensaje “No hay verificaciones pendientes.”
+6. Documento con campos faltantes: fila usable sin romper la pantalla
+7. Recargar: sesión persiste
+8. Cerrar sesión
+9. Acceso directo a `/verifications` sin cookie → `/login`
 
 ## Advertencia de seguridad
 
 - **Nunca** commits de Service Accounts, private keys ni `.env` con secretos
 - El modo mock **no** es autenticación segura
 - Este panel apunta al mismo proyecto Firebase de producción: no escribir datos ni crear usuarios sin aprobación
-- Todavía no hay Custom Claims ni usuario administrador del panel
+- No mostrar DNI, fotos ni URLs sensibles en el listado
 
-## Próximos pasos (Gate 2.4+)
+## Próximos pasos
 
-1. Login UI real (Client Auth → `POST /api/auth/session`)
-2. Asignación controlada del primer administrador (proceso humano)
-3. Lectura controlada de verificaciones (solo con aprobación)
+1. Detalle de verificación (`/verifications/[id]`)
+2. Aprobar / rechazar (otro Gate, con política de conservación)
+3. No acceder a Storage hasta Gate explícito
 
 ## Documentación
 

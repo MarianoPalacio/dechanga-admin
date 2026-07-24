@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/**/*.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "admin:set-claim": "tsx --import ./scripts/shims/register-server-only.mjs scripts/set-admin-claim.ts"

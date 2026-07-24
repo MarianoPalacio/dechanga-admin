@@ -155,7 +155,7 @@ npm run dev
 1. Abrir `http://localhost:3000/login`.
 2. Ingresar con el usuario administrador (claim `admin=true`).
 3. En DevTools → Network: `POST /api/auth/session` debe ser **200**.
-4. Debe redirigir a `/verifications` y mostrar “Sesión administrativa activa”.
+4. Debe redirigir a `/verifications` y mostrar el listado (o “No hay verificaciones pendientes.”).
 5. Recargar `/verifications`: la sesión debe persistir (cookie).
 6. Cerrar sesión → `/login`.
 7. Abrir `/verifications` sin cookie → redirect a `/login`.
@@ -165,6 +165,49 @@ Casos negativos (mensaje genérico en UI, sin detalles internos):
 - Contraseña incorrecta.
 - Usuario sin `admin=true` (session API 403 → signOut + error genérico).
 - Acceso directo a `/verifications` sin cookie.
+
+## Lectura de verificaciones (Gate 3.1)
+
+Solo Firebase Admin en servidor. Sin Client SDK Firestore. Sin Storage.
+
+| Aspecto | Detalle |
+| ------- | ------- |
+| Path real | `users/{uid}/identity_verifications/{id}` |
+| API | `collectionGroup("identity_verifications")` |
+| Filtro | `status == "pending_review"` |
+| Límite | 50 |
+| Orden | en memoria (no `orderBy` remoto en este Gate) |
+| Users | `getAll` batch sobre UIDs únicos |
+| Código | `src/features/verifications/services/list-pending-verifications.ts` |
+
+### Índices
+
+La consulta actual (solo `where` + `limit`, sin `orderBy`) normalmente no exige índice compuesto.
+
+Si en el futuro se agrega `orderBy("submitted_at")` o similar, Firestore devolverá `FAILED_PRECONDITION` con un enlace de creación de índice en el mensaje de error del servidor. **No** crear índices desde código. La UI no muestra ese enlace; solo un mensaje genérico.
+
+Códigos internos de log (sin PII):
+
+- `FIREBASE_ADMIN_NOT_CONFIGURED`
+- `FIRESTORE_INDEX_REQUIRED`
+- `FIRESTORE_PERMISSION_DENIED`
+- `FIRESTORE_READ_FAILED`
+
+### Documento de prueba (Console)
+
+Crear bajo un UID de prueba (sin DNI real ni imágenes):
+
+```text
+users/test-user-id/identity_verifications/{auto-id}
+```
+
+Campos mínimos:
+
+- `uid`: `"test-user-id"`
+- `status`: `"pending_review"`
+- `privacy_accepted_at` / `terms_accepted_at`: Timestamp actual (opcional pero útil para fecha)
+
+En `users/test-user-id` (opcional): `email`, `first_name`, `last_name`.
 
 ## Session API (Gate 2.3)
 
@@ -230,6 +273,6 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 
 ## Pasos siguientes
 
-1. Gate 2.4 — Login UI real (Client Auth → POST session).
-2. Asignación del primer admin (proceso aprobado).
-3. Lectura controlada de verificaciones (otro gate).
+1. Detalle de verificación (Gate posterior).
+2. Aprobar / rechazar con política de conservación.
+3. Acceso a Storage solo con Gate explícito.

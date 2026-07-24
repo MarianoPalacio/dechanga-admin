@@ -6,8 +6,9 @@
  * Las Route Handlers que usen este módulo en Gate 2.3+ deben declarar:
  *   export const runtime = "nodejs";
  *
- * Gate 2.3: expone Auth para verifyIdToken / Session Cookies.
- * No usar Firestore ni Storage en este gate.
+ * Gate 2.3+: Auth para Session Cookies.
+ * Gate 3.1+: Firestore Admin (solo lectura de verificaciones).
+ * Storage: todavía fuera de alcance.
  */
 
 import "server-only";
@@ -65,7 +66,7 @@ export function getFirebaseAdminAuth(): Auth {
 }
 
 /**
- * Firestore administrativo. Stub diferido: no usar en Gate 2.
+ * Firestore administrativo (Node.js). Gate 3.1: lectura de identity_verifications.
  */
 export function getFirebaseAdminFirestore(): Firestore {
   return getFirestore(getFirebaseAdminApp());

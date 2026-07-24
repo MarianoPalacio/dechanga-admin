@@ -1,14 +1,14 @@
 /**
  * Ruta privada del módulo de verificaciones de identidad.
- * La autenticación la exige el layout (admin); aquí solo se valida el módulo.
+ * Carga el listado pendiente vía Server Component (solo lectura).
  */
 
-import { VerificationsPlaceholder } from "@/features/verifications/components/VerificationsPlaceholder";
+import { VerificationsPendingList } from "@/features/verifications/components/VerificationsPendingList";
 import { isModuleEnabled } from "@/config/modules";
 import { AppError } from "@/lib/errors/app-error";
 
 /**
- * Placeholder profesional del módulo habilitado en esta etapa.
+ * Página de listado de verificaciones pendientes.
  */
 export default async function VerificationsPage() {
   if (!isModuleEnabled("verifications")) {
@@ -18,5 +18,5 @@ export default async function VerificationsPage() {
     });
   }
 
-  return <VerificationsPlaceholder />;
+  return <VerificationsPendingList />;
 }

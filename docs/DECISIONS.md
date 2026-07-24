@@ -215,3 +215,23 @@ Formato: fecha, contexto, decisión, consecuencias.
 - Respuestas 200/401/403/500 sin devolver tokens.
 
 **Impacto:** Base lista para Login UI (Gate 2.4). Sin Firestore/Storage. Requiere claim admin y env Firebase para el camino real.
+
+---
+
+## ADR-016 — Gate 3.1: listado de verificaciones pendientes (solo lectura)
+
+**Fecha:** 2026-07-24  
+**Estado:** Aceptada
+
+**Contexto:** El BackOffice debe listar solicitudes de identidad pendientes sin aprobar/rechazar ni tocar Storage. El enunciado de Gate 3.1 hablaba de colección top-level `identity_verifications` y `status == "pending"`.
+
+**Decisión:**
+
+1. Usar la estructura auditada del móvil: subcolección `users/{uid}/identity_verifications/{id}` vía **collection group**.
+2. Filtrar `status == "pending_review"` (valores documentados: `pending_review` | `approved` | `rejected`).
+3. Límite 50; orden descendente en memoria por la mejor fecha disponible (`submitted_at` → `created_at` → `privacy_accepted_at` → `terms_accepted_at` → `createTime` del documento).
+4. Completar nombre/email con `users/{uid}` en batch (`getAll`).
+5. Normalización defensiva: omitir docs inválidos; no exponer DNI ni paths.
+6. Errores de índice/permiso/config se mapean a códigos internos; la UI muestra mensaje genérico.
+
+**Impacto:** Lectura real con Admin SDK. Si en producción existiera un status literal `pending` o una colección top-level distinta, el listado quedaría vacío hasta alinear datos o el filtro. Aprobar/rechazar queda para un Gate posterior.
