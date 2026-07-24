@@ -6,8 +6,10 @@
 import Link from "next/link";
 
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
+import { VerificationDecisionPanel } from "@/features/verifications/components/VerificationDecisionPanel";
 import { formatDateTimeInArgentina } from "@/features/verifications/schemas/normalize-verification";
 import {
+  PENDING_VERIFICATION_STATUS,
   VerificationDetail,
   VerificationDocumentView,
   VerificationStatus,
@@ -105,6 +107,11 @@ function DocumentCard({ document }: { document: VerificationDocumentView }) {
       {document.status === "unsupported" ? (
         <p className="text-sm text-slate-500">Referencia de archivo no soportada.</p>
       ) : null}
+      {document.status === "deleted_by_policy" ? (
+        <p className="text-sm text-slate-600">
+          Archivo eliminado por política de conservación.
+        </p>
+      ) : null}
     </figure>
   );
 }
@@ -121,7 +128,9 @@ export function VerificationDetailView({ detail, mode }: VerificationDetailViewP
   const hasAudit =
     detail.reviewedAt !== null ||
     detail.reviewedBy !== null ||
+    detail.reviewNotes !== null ||
     detail.documentsDeletedAt !== null;
+  const canDecide = detail.status === PENDING_VERIFICATION_STATUS;
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-8">
@@ -143,6 +152,33 @@ export function VerificationDetailView({ detail, mode }: VerificationDetailViewP
         </div>
         <LogoutButton mode={mode} />
       </div>
+
+      {canDecide ? <VerificationDecisionPanel routeId={detail.routeId} /> : null}
+
+      {!canDecide && detail.status !== "unknown" ? (
+        <p
+          role="status"
+          className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
+        >
+          Esta verificación ya fue revisada. No se permiten nuevas decisiones en este Gate.
+        </p>
+      ) : null}
+
+      {detail.documentsDeletedAt ? (
+        <div
+          role="status"
+          className="rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-800"
+        >
+          <p className="font-semibold text-slate-900">Documentación eliminada</p>
+          <p className="mt-1">
+            Los archivos sensibles de esta verificación fueron eliminados de acuerdo con la política
+            de conservación de datos.
+          </p>
+          <p className="mt-2 text-slate-600">
+            Fecha de eliminación: {formatOptionalDate(detail.documentsDeletedAt)}
+          </p>
+        </div>
+      ) : null}
 
       {detail.userMissing ? (
         <p
@@ -244,6 +280,12 @@ export function VerificationDetailView({ detail, mode }: VerificationDetailViewP
             <div>
               <dt className="text-slate-500">Revisado por</dt>
               <dd className="font-medium text-slate-900">{detail.reviewedBy ?? "—"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-slate-500">Notas de revisión</dt>
+              <dd className="font-medium whitespace-pre-wrap text-slate-900">
+                {detail.reviewNotes ?? "—"}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-500">Documentos eliminados el</dt>

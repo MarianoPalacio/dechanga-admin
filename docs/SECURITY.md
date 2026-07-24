@@ -10,6 +10,18 @@
 6. Confundir `users.role` con autorización administrativa.
 7. Convertir un ID Token antiguo en una sesión larga (session fixation / token replay).
 8. CSRF sobre creación/destrucción de Session Cookie.
+9. Borrado accidental o no autorizado de documentación en Storage.
+
+## Retención de documentación (Gate 3.5)
+
+- Solo Firebase Admin SDK (nunca Client SDK) para borrar.
+- Prefijo de objeto restringido a `users/{uid}/…`.
+- Dry-run por defecto en CLI; `--execute` explícito.
+- Endpoint cron: secreto `RETENTION_CRON_SECRET` (header), comparación en tiempo constante, sin PII en respuesta.
+- Logs sin DNI, URLs, tokens ni paths completos.
+- UI no genera Signed URLs tras `documents_deleted_at`.
+
+El borrado de Storage **no se puede revertir** desde este panel.
 
 ## No confiar solo en el frontend
 
@@ -89,7 +101,7 @@ Fuera de alcance de Gate 2. Reevaluar más adelante si hay abuso de Auth.
 
 - No renderizar ni loguear URLs firmadas de DNI/selfies sin necesidad.
 - No listar paths internos en errores públicos.
-- La política futura borra evidencias a las 72h tras review (ver ARCHITECTURE).
+- Gate 3.5 borra evidencias a los 3 días tras `reviewed_at` (ver ADR-020 / ARCHITECTURE).
 
 ## Política de logs
 

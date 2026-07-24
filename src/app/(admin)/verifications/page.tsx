@@ -1,16 +1,31 @@
 /**
  * Ruta privada del módulo de verificaciones de identidad.
- * Carga el listado pendiente vía Server Component (solo lectura).
+ * Historial con filtros vía searchParams (Gate 3.4).
  */
 
-import { VerificationsPendingList } from "@/features/verifications/components/VerificationsPendingList";
+import { unstable_noStore as noStore } from "next/cache";
+
+import { VerificationsHistoryList } from "@/features/verifications/components/VerificationsHistoryList";
 import { isModuleEnabled } from "@/config/modules";
 import { AppError } from "@/lib/errors/app-error";
 
+export const dynamic = "force-dynamic";
+
+type VerificationsPageProps = {
+  searchParams: Promise<{
+    status?: string | string[];
+    q?: string | string[];
+    dateFrom?: string | string[];
+    dateTo?: string | string[];
+  }>;
+};
+
 /**
- * Página de listado de verificaciones pendientes.
+ * Página de consulta/historial de verificaciones.
  */
-export default async function VerificationsPage() {
+export default async function VerificationsPage({ searchParams }: VerificationsPageProps) {
+  noStore();
+
   if (!isModuleEnabled("verifications")) {
     throw new AppError("El módulo de verificaciones no está habilitado.", {
       code: "MODULE_DISABLED",
@@ -18,5 +33,6 @@ export default async function VerificationsPage() {
     });
   }
 
-  return <VerificationsPendingList />;
+  const resolvedSearchParams = await searchParams;
+  return <VerificationsHistoryList searchParams={resolvedSearchParams} />;
 }

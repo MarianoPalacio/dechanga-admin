@@ -29,6 +29,7 @@ const serverEnvSchema = z.object({
   FIREBASE_CLIENT_EMAIL: optionalConfiguredString,
   FIREBASE_PRIVATE_KEY: optionalConfiguredString,
   AUTH_ALLOWED_ORIGINS: optionalConfiguredString,
+  RETENTION_CRON_SECRET: optionalConfiguredString,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema> & {
@@ -118,6 +119,7 @@ export function getServerEnv(): ServerEnv {
     FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
     FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
     AUTH_ALLOWED_ORIGINS: process.env.AUTH_ALLOWED_ORIGINS,
+    RETENTION_CRON_SECRET: process.env.RETENTION_CRON_SECRET,
   });
 
   if (!parsed.success) {

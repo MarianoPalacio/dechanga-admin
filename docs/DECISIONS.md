@@ -256,3 +256,65 @@ Formato: fecha, contexto, decisión, consecuencias.
 7. Imágenes con `<img>` server-rendered (evitar `remotePatterns` amplios de `next/image`).
 
 **Impacto:** Detalle revisable de forma segura. El dorso de DNI no está en el modelo actual. Aprobar/rechazar sigue fuera de alcance.
+---
+
+## ADR-018 — Gate 3.3: decisión atómica aprobar/rechazar
+
+**Fecha:** 2026-07-24  
+**Estado:** Aceptada
+
+**Contexto:** Hay que mantener consistentes `identity_verifications.status` y `users.verified` sin borrado de documentos todavía. El proyecto ya usa Server Actions para auth mock y App Router.
+
+**Decisión:**
+
+1. **Server Action** (no Route Handler): valida sesión (`getAdminSession` + `isAdmin`), Zod strict, revalidatePath. Same-origin del framework; sin Origin header adicional.
+2. **Transacción Firestore** (no batch ciego): relee status; solo `pending_review`; escribe status + `users.verified` + auditoría juntos.
+3. **reviewed_by** = `session.uid` de la Session Cookie; en mock `mock:{email}`. Nunca del cliente.
+4. **Notas:** aprobar opcionales; rechazar ≥3 y ≤500 chars; trim + strip HTML; texto plano en `review_notes`.
+5. **Sin reversión** en este Gate: approved/rejected no se reabren.
+6. **Sin** `documents_deleted_at`, jobs ni writes a Storage.
+
+**Impacto:** Doble click / dos admins: el segundo obtiene `VERIFICATION_ALREADY_REVIEWED`. Eliminación de archivos queda para un Gate posterior.
+
+---
+
+## ADR-019 — Gate 3.4: historial con filtros URL y orden en memoria
+
+**Fecha:** 2026-07-24  
+**Estado:** Aceptada
+
+**Contexto:** El listado solo mostraba `pending_review`. Se necesita consultar approved/rejected/all sin romper índices ni la transacción de decisión.
+
+**Decisión:**
+
+1. Mantener `/verifications` con searchParams validados (`status`, `q`, `dateFrom`, `dateTo`).
+2. Consulta: `collectionGroup("identity_verifications")` + `where("status","==",…)` salvo `all`; **sin `orderBy` remoto** (reutiliza índice COLLECTION_GROUP de `status`).
+3. Orden, búsqueda y rango de fechas en memoria sobre el lote (límite 50), con aviso en UI.
+4. Timestamps: presentación vía `privacy_accepted_at` / `terms_accepted_at` / `createTime`; revisión vía `reviewed_at`.
+5. Sin full-text externo ni conteos extra costosos.
+
+**Impacto:** Búsqueda/fechas no son globales sobre toda la colección. Paginación por cursor queda para un Gate posterior.
+
+---
+
+## ADR-020 — Gate 3.5: retención y borrado de documentación sensible
+
+**Fecha:** 2026-07-24  
+**Estado:** Aceptada
+
+**Contexto:** Tras aprobar/rechazar deben eliminarse selfie y foto de DNI de Storage a los 3 días, conservando el documento Firestore y el DNI numérico.
+
+**Decisión:**
+
+1. **Criterio:** `status ∈ {approved, rejected}`, `reviewed_at ≤ now−3d` (UTC), sin `documents_deleted_at`, con al menos una ref sensible.
+2. **Base temporal:** `reviewed_at` (no el cliente).
+3. **Archivos:** `dni_photo_path`, `selfie_path` (+ aliases defensivos). Prefijo obligatorio `users/{uid}/…`.
+4. **Parseo:** URLs Firebase download / `gs://` / path relativo; bucket debe coincidir; sin traversal.
+5. **Idempotencia:** object-not-found = OK; refs inválidas o errores temporales **no** marcan `documents_deleted_at`.
+6. **Firestore al éxito:** `documents_deleted_at = serverTimestamp()` + `FieldValue.delete()` de campos de ruta (no conservar tokens).
+7. **Consulta:** `collectionGroup` + `status in [approved,rejected]` + limit; elegibilidad por edad/`documents_deleted_at` en memoria.
+8. **Ejecución:** servicio + CLI `npm run retention:documents` (dry-run por defecto; `--execute` para real) + endpoint opcional `POST /api/internal/retention/documents` con `RETENTION_CRON_SECRET`.
+9. **Scheduler:** Cloud Scheduler → endpoint (recomendado) o ejecución manual hasta automatizar.
+10. **UI:** sin Signed URLs si hay `documents_deleted_at`; mensaje de política de conservación.
+
+**Impacto:** Borrado de Storage es irreversible. Dry-run obligatorio antes de `--execute`. No procesa `pending_review`.

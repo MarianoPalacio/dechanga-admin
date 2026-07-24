@@ -86,6 +86,12 @@ export function normalizeVerificationDetail(
       ? reviewedByRaw.trim()
       : null;
 
+  const reviewNotesRaw = verification.data.review_notes;
+  const reviewNotes =
+    typeof reviewNotesRaw === "string" && reviewNotesRaw.trim().length > 0
+      ? reviewNotesRaw.trim()
+      : null;
+
   return {
     id: verification.id,
     routeId,
@@ -117,6 +123,7 @@ export function normalizeVerificationDetail(
     termsAcceptedAt: toSafeDate(verification.data.terms_accepted_at),
     reviewedAt: toSafeDate(verification.data.reviewed_at),
     reviewedBy,
+    reviewNotes,
     documentsDeletedAt: toSafeDate(verification.data.documents_deleted_at),
     userMissing: !user.exists,
     documents: [documents.selfie, documents.dniFront, documents.dniBack],

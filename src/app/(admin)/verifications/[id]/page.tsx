@@ -1,5 +1,5 @@
 /**
- * Detalle de verificación de identidad (solo lectura).
+ * Detalle de verificación de identidad (lectura + decisión Gate 3.3).
  * Protegido por el layout (admin); sin cache; robots noindex.
  */
 

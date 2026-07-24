@@ -14,7 +14,10 @@
     "test": "tsx --test src/**/*.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "admin:set-claim": "tsx --import ./scripts/shims/register-server-only.mjs scripts/set-admin-claim.ts"
+    "admin:set-claim": "tsx --import ./scripts/shims/register-server-only.mjs scripts/set-admin-claim.ts",
+    "retention:documents": "tsx --import ./scripts/shims/register-server-only.mjs scripts/retention-documents.ts",
+    "retention:create-fixture": "tsx --import ./scripts/shims/register-server-only.mjs scripts/create-retention-fixture.ts",
+    "retention:delete-fixture": "tsx --import ./scripts/shims/register-server-only.mjs scripts/delete-retention-fixture.ts"
   },
   "dependencies": {
     "firebase": "^12.16.0",

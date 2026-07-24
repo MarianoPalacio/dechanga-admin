@@ -127,6 +127,22 @@ users/{uid}/identity_verifications/{verificationId}
 - **Estados:** permite ver `pending_review`, `approved` y `rejected` sin acciones de escritura
 - **Dorso DNI:** no existe en documentos auditados; la UI muestra “no disponible”
 
+### Gate 3.4 — historial y consulta
+
+- **URL:** `/verifications?status=…&q=…&dateFrom=…&dateTo=…` (Zod / defaults seguros)
+- **Consulta:** collectionGroup; `where status` salvo `all`; límite 50; sin orderBy remoto
+- **Post-filtro local:** `q` (nombre/email/uid) y fechas sobre `displayAt`
+- **UI:** pestañas + formulario GET + tabla con revisión/observación
+- **Índice:** reutiliza COLLECTION_GROUP ASC sobre `status` (Gate 3.1); “all” no exige where
+
+### Gate 3.5 — retención Storage
+
+- **Criterio:** approved/rejected + `reviewed_at` ≤ now−3d + sin `documents_deleted_at`
+- **Servicio:** `deleteExpiredVerificationDocuments` (idempotente; dry-run)
+- **CLI:** `npm run retention:documents`
+- **Cron opcional:** `POST /api/internal/retention/documents` + `RETENTION_CRON_SECRET`
+- **UI:** sin Signed URLs si documentación eliminada
+
 Campos actuales de verificación (auditados en producción):
 
 - `uid`
@@ -155,17 +171,18 @@ Exactamente:
 - `approved`
 - `rejected`
 
-## Política futura de conservación
+## Política de conservación (post-decisión)
 
-Al aprobar o rechazar (futuro):
+Al aprobar o rechazar (Gate 3.3 escribe auditoría; el borrado de archivos es futuro):
 
 - `reviewed_at`
 - `reviewed_by`
-- `delete_scheduled_for`
-- `documents_deleted_at`
+- `review_notes`
+- (futuro) `delete_scheduled_for`
+- `documents_deleted_at` (Gate 3.5; tras borrado Storage)
 
 Se conserva `dni_number`.  
-A las 72h se eliminan de Storage solo los objetos de `dni_photo_path` y `selfie_path`, y luego se limpian esos campos en Firestore.  
+A las 72h (Gate futuro) se eliminan de Storage solo los objetos de `dni_photo_path` y `selfie_path`, y luego se limpian esos campos en Firestore.  
 **Nunca** eliminar toda la carpeta `users/{uid}/`.
 
 La app móvil ignorará los campos adicionales.

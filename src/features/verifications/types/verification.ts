@@ -31,6 +31,27 @@ export type PendingVerificationListItem = {
   email: string | null;
 };
 
+/** Fila del historial administrativo (Gate 3.4). */
+export type VerificationListItem = {
+  id: string;
+  routeId: string;
+  userId: string;
+  maskedUserId: string;
+  status: VerificationStatus;
+  displayName: string;
+  email: string | null;
+  /** Fecha de presentación (pending / fallback). */
+  submittedAt: Date | null;
+  /** Fecha de revisión (approved/rejected). */
+  reviewedAt: Date | null;
+  /** Fecha mostrada según estado. */
+  displayAt: Date | null;
+  reviewedByMasked: string | null;
+  reviewNotesSummary: string;
+  /** True si documents_deleted_at está presente. */
+  documentsDeleted: boolean;
+};
+
 export type VerificationDocumentSlot = "selfie" | "dni_front" | "dni_back";
 
 export type VerificationDocumentView =
@@ -51,6 +72,10 @@ export type VerificationDocumentView =
   | {
       slot: VerificationDocumentSlot;
       status: "unsupported";
+    }
+  | {
+      slot: VerificationDocumentSlot;
+      status: "deleted_by_policy";
     };
 
 /** Detalle normalizado para UI (solo lectura). */
@@ -72,6 +97,7 @@ export type VerificationDetail = {
   termsAcceptedAt: Date | null;
   reviewedAt: Date | null;
   reviewedBy: string | null;
+  reviewNotes: string | null;
   documentsDeletedAt: Date | null;
   userMissing: boolean;
   documents: VerificationDocumentView[];

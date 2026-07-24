@@ -225,6 +225,40 @@ Referencias Storage auditadas en docs reales: strings `https://firebasestorage.g
 
 Aliases tolerados (si aparecieran): `user_id`, `dni`, `dni_front_path`, `dni_back_path`, `dni_dorso_path`, `dni_photo_back_path`, `first_name`/`last_name`, `date_of_birth`/`birth_date`.
 
+## Aprobar / rechazar (Gate 3.3)
+
+| Aspecto | Detalle |
+| ------- | ------- |
+| Mecanismo | Server Action `decideVerificationAction` |
+| Transacción | `status`, `reviewed_at`, `reviewed_by`, `review_notes` + `users.verified` |
+| Aprobar | `approved` + `verified=true` |
+| Rechazar | `rejected` + `verified=false` (motivo obligatorio) |
+| Concurrencia | segunda decisión → `VERIFICATION_ALREADY_REVIEWED` |
+| Fuera de alcance (3.3) | reversión de decisión; borrado Storage → Gate 3.5 |
+
+## Historial (Gate 3.4)
+
+| Aspecto | Detalle |
+| ------- | ------- |
+| Ruta | `/verifications` + query params |
+| Default | `status=pending_review` |
+| Consulta | collectionGroup ± `where status`; limit 50; orden en memoria |
+| Búsqueda/fechas | locales sobre el lote (no full-text) |
+| Índice | COLLECTION_GROUP `status` ASC (ya requerido en 3.1) |
+
+## Retención de documentación (Gate 3.5)
+
+| Aspecto | Detalle |
+| ------- | ------- |
+| Antigüedad | 3 días desde `reviewed_at` (UTC) |
+| Campos Storage | `selfie_path`, `dni_photo_path` (prefijo `users/`) |
+| CLI dry-run | `npm run retention:documents -- --dry-run` |
+| CLI real | `npm run retention:documents -- --execute` |
+| Cron | `POST /api/internal/retention/documents` + `RETENTION_CRON_SECRET` |
+| Post-borrado | `documents_deleted_at` + delete de campos de ruta |
+
+La eliminación de objetos en Storage es **irreversible**.
+
 ## Session API (Gate 2.3)
 
 | Método   | Ruta                | Efecto                                  |
@@ -289,5 +323,5 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 
 ## Pasos siguientes
 
-1. Aprobar / rechazar con política de conservación.
-2. Acceso/escritura Storage solo con Gate explícito de retención.
+1. Retención / borrado de documentos de Storage (Gate posterior).
+2. No revertir approved/rejected desde el panel en este Gate.

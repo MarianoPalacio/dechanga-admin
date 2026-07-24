@@ -114,4 +114,35 @@ describe("normalizeVerificationDetail", () => {
     assert.equal(detail.reviewedBy, "admin-uid");
     assert.ok(detail.reviewedAt);
   });
+
+  it("expone documentsDeletedAt y slots deleted_by_policy para UI de retención", () => {
+    const deletedAt = new Date("2026-07-22T10:00:00.000Z");
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "approved",
+          documents_deleted_at: deletedAt,
+          reviewed_at: new Date("2026-07-18T12:00:00.000Z"),
+          reviewed_by: "admin-uid",
+          review_notes: null,
+        },
+        documentCreateTime: null,
+      },
+      { exists: true, data: { name: "Usuario" } },
+      {
+        selfie: { slot: "selfie", status: "deleted_by_policy" },
+        dniFront: { slot: "dni_front", status: "deleted_by_policy" },
+        dniBack: { slot: "dni_back", status: "deleted_by_policy" },
+      },
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    assert.ok(detail.documentsDeletedAt);
+    assert.equal(detail.documentsDeletedAt.getTime(), deletedAt.getTime());
+    assert.equal(detail.documents[0]?.status, "deleted_by_policy");
+    assert.equal(detail.documents[1]?.status, "deleted_by_policy");
+  });
 });

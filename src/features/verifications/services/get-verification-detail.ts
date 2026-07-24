@@ -104,22 +104,31 @@ export async function getVerificationDetail(
     const userSnap = await firestore.collection("users").doc(parts.userId).get();
 
     stage = "sign_documents";
-    // Campos reales auditados: selfie_path + dni_photo_path. No existe dorso en docs actuales.
-    const [selfie, dniFront, dniBack] = await Promise.all([
-      createVerificationDocumentView("selfie", verificationData.selfie_path),
-      createVerificationDocumentView(
-        "dni_front",
-        verificationData.dni_photo_path ??
-          verificationData.dni_front_path ??
-          verificationData.dni_frente_path,
-      ),
-      createVerificationDocumentView(
-        "dni_back",
-        verificationData.dni_back_path ??
-          verificationData.dni_dorso_path ??
-          verificationData.dni_photo_back_path,
-      ),
-    ]);
+    const documentsDeletedAt = verificationData.documents_deleted_at;
+    const documentsAlreadyDeleted =
+      documentsDeletedAt !== null && documentsDeletedAt !== undefined;
+
+    const [selfie, dniFront, dniBack] = documentsAlreadyDeleted
+      ? [
+          { slot: "selfie" as const, status: "deleted_by_policy" as const },
+          { slot: "dni_front" as const, status: "deleted_by_policy" as const },
+          { slot: "dni_back" as const, status: "deleted_by_policy" as const },
+        ]
+      : await Promise.all([
+          createVerificationDocumentView("selfie", verificationData.selfie_path),
+          createVerificationDocumentView(
+            "dni_front",
+            verificationData.dni_photo_path ??
+              verificationData.dni_front_path ??
+              verificationData.dni_frente_path,
+          ),
+          createVerificationDocumentView(
+            "dni_back",
+            verificationData.dni_back_path ??
+              verificationData.dni_dorso_path ??
+              verificationData.dni_photo_back_path,
+          ),
+        ]);
 
     stage = "normalize";
     const detail = normalizeVerificationDetail(
