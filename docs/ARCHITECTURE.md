@@ -97,7 +97,7 @@ Cuando haga falta, se podrán agregar sin sobrearquitectura previa:
 - `src/types/` — tipos compartidos transversales
 - `scripts/` — solo con scripts reales versionados
 
-Ya existe (Gate 3.1): `features/verifications/{types,schemas,services,components}` para listado de solo lectura.
+Ya existe (Gate 3.1–3.2): `features/verifications/{types,schemas,services,components,lib}` para listado y detalle de solo lectura.
 
 ## Estructura existente de Firestore (solo documentación)
 
@@ -108,15 +108,26 @@ users/{uid}
 users/{uid}/identity_verifications/{verificationId}
 ```
 
-### Gate 3.1 — lectura administrativa
+### Gate 3.1 — lectura administrativa (listado)
 
 - **Consulta:** `collectionGroup("identity_verifications").where("status", "==", "pending_review").limit(50)`
-- **Orden:** en memoria por fecha de envío descendente (evita índice compuesto `status + orderBy` en este Gate)
-- **Enriquecimiento:** `firestore.getAll` sobre `users/{uid}` para nombre/email (batch, no N+1 por fila)
-- **UI:** no muestra DNI, paths de fotos, URLs sensibles, teléfono ni dirección
+- **Índice:** single-field `status` con scope **COLLECTION_GROUP** (exemption)
+- **Orden:** en memoria por fecha de envío descendente
+- **Enriquecimiento:** `firestore.getAll` sobre `users/{uid}` para nombre/email (batch)
+- **UI listado:** sin DNI, paths, URLs sensibles, teléfono ni dirección
 - **Estado pendiente real:** `pending_review` (no `pending`; ver ADR-016)
 
-Campos actuales de verificación:
+### Gate 3.2 — detalle (solo lectura)
+
+- **URL:** `/verifications/[id]` con id opaco `base64url(uid:verificationId)` (ADR-017)
+- **Lectura directa:** `users/{uid}/identity_verifications/{id}` + `users/{uid}`
+- **Storage:** parsea `selfie_path` / `dni_photo_path` (URLs Firebase download con token en origen) → Signed URL Admin TTL 5 min
+- **Imágenes:** `<img>` controlado (no `next/image` / remotePatterns abiertos)
+- **Privacidad:** DNI y UID enmascarados; `dynamic=force-dynamic`; `unstable_noStore`; robots noindex/noarchive
+- **Estados:** permite ver `pending_review`, `approved` y `rejected` sin acciones de escritura
+- **Dorso DNI:** no existe en documentos auditados; la UI muestra “no disponible”
+
+Campos actuales de verificación (auditados en producción):
 
 - `uid`
 - `dni_number`

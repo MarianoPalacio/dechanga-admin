@@ -6,18 +6,20 @@ No forma parte del proyecto FlutterFlow. No modifica la aplicación móvil.
 
 ## Estado actual
 
-**Gate 3.1 — Listado de verificaciones pendientes (solo lectura):**
+**Gate 3.2 — Detalle de verificación (solo lectura):**
 
 - Auth administrativa con Firebase Session Cookie + claim `admin=true`
-- `/verifications` lista documentos `identity_verifications` con `status == "pending_review"`
-- Lectura vía Firebase Admin SDK (collection group), límite 50
-- Sin aprobar/rechazar, sin Storage, sin edición de usuarios
+- `/verifications` lista `pending_review` (límite 50)
+- `/verifications/[id]` detalle seguro con id opaco (`uid` + `verificationId`)
+- Documentos vía Signed URLs temporales (5 minutos); DNI y UID enmascarados
+- Sin aprobar/rechazar ni escritura en Firestore/Storage
 
 ## Requisitos
 
 - **Node.js:** `>=20.9.0` (recomendado: **22 LTS**)
 - npm 10+
 - Credenciales Firebase Client + Admin configuradas (salvo modo mock)
+- `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` para firmar objetos de Storage
 
 ## Instalación
 
@@ -55,7 +57,7 @@ No pegues secretos reales en el repositorio. No modifiques archivos versionados 
 
 Ver `.env.example` y `docs/FIREBASE_SETUP.md`.
 
-- `NEXT_PUBLIC_*`: Client SDK (navegador)
+- `NEXT_PUBLIC_*`: Client SDK (navegador) + bucket Storage
 - `FIREBASE_*`: Admin SDK (solo servidor, Node.js)
 - `AUTH_ALLOWED_ORIGINS`: orígenes permitidos (CSRF), separados por coma
 - `ADMIN_AUTH_MOCK_ENABLED`: mock solo desarrollo; **prohibido en production**
@@ -69,57 +71,44 @@ Ver `.env.example` y `docs/FIREBASE_SETUP.md`.
 | TTL                    | **8 horas**                     |
 | Cookie mock (separada) | `dechanga_admin_mock_session`   |
 
-## Verificaciones pendientes (Gate 3.1)
+## Verificaciones (Gate 3.1 + 3.2)
 
-| Aspecto        | Valor                                                                 |
-| -------------- | --------------------------------------------------------------------- |
-| Ruta UI        | `/verifications`                                                      |
-| Colección      | collection group `identity_verifications` (`users/{uid}/…`)           |
-| Filtro         | `status == "pending_review"`                                          |
-| Límite         | 50                                                                    |
-| Orden          | en memoria (fecha de envío desc.)                                     |
-| Datos de usuario | batch `users/{uid}` (nombre/email)                                 |
+| Aspecto | Valor |
+| ------- | ----- |
+| Listado | `/verifications` — `pending_review`, límite 50 |
+| Detalle | `/verifications/[id]` — id opaco base64url(`uid:verificationId`) |
+| Path real | `users/{uid}/identity_verifications/{id}` |
+| Storage | Signed URL read, TTL 5 min (no se reutiliza el token largo de FlutterFlow en la UI) |
+| Privacidad | DNI/UID enmascarados; `force-dynamic` + `noStore`; robots noindex |
 
-Documento de prueba seguro (Firestore Console), sin DNI ni imágenes reales:
+Campos reales auditados en verificación: `uid`, `status`, `dni_number`, `dni_photo_path`, `selfie_path`, `privacy_accepted`, `privacy_accepted_at`, `terms_accepted`, `terms_accepted_at`, `review_notes`.
 
-```text
-users/{test-user-id}/identity_verifications/{auto-id}
-{
-  uid: "test-user-id",
-  status: "pending_review",
-  privacy_accepted: true,
-  privacy_accepted_at: <Timestamp actual>,
-  terms_accepted: true,
-  terms_accepted_at: <Timestamp actual>
-}
-```
-
-Opcional en `users/{test-user-id}`: `email`, `first_name`, `last_name` (campos tolerantes; no asumir un único naming).
+En `users/{uid}` para nombre/email: `display_name`, `name`, `email` (no hay `first_name`/`last_name` ni fecha de nacimiento en docs muestreados). **No existe campo de dorso** en los documentos actuales.
 
 ## Validación manual sugerida
 
 1. `npm run dev`
-2. Login con admin real (`ADMIN_AUTH_MOCK_ENABLED=false`)
+2. Login admin real
 3. Abrir `/verifications`
-4. Confirmar solo filas con estado pendiente de revisión
-5. Sin datos: mensaje “No hay verificaciones pendientes.”
-6. Documento con campos faltantes: fila usable sin romper la pantalla
-7. Recargar: sesión persiste
-8. Cerrar sesión
-9. Acceso directo a `/verifications` sin cookie → `/login`
+4. Click en **Ver**
+5. Verificar datos de usuario (nombre/email/UID enmascarado/DNI enmascarado)
+6. Verificar estado y fechas
+7. Verificar selfie y frente DNI (dorso puede figurar como no disponible)
+8. Recargar detalle
+9. Abrir URL directa sin cookie → `/login`
+10. Id inválido / inexistente → 404
+11. Si existe approved/rejected: detalle visible sin acciones
 
 ## Advertencia de seguridad
 
 - **Nunca** commits de Service Accounts, private keys ni `.env` con secretos
-- El modo mock **no** es autenticación segura
-- Este panel apunta al mismo proyecto Firebase de producción: no escribir datos ni crear usuarios sin aprobación
-- No mostrar DNI, fotos ni URLs sensibles en el listado
+- No loguear DNI, paths de Storage ni Signed URLs
+- No cachear páginas de detalle
 
 ## Próximos pasos
 
-1. Detalle de verificación (`/verifications/[id]`)
-2. Aprobar / rechazar (otro Gate, con política de conservación)
-3. No acceder a Storage hasta Gate explícito
+1. Aprobar / rechazar (otro Gate)
+2. Política de retención / borrado de documentos
 
 ## Documentación
 

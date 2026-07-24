@@ -2,6 +2,8 @@
  * Listado server-rendered de verificaciones pendientes (solo lectura).
  */
 
+import Link from "next/link";
+
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { formatDateTimeInArgentina } from "@/features/verifications/schemas/normalize-verification";
 import {
@@ -63,15 +65,12 @@ function PendingVerificationsTable({ items }: { items: PendingVerificationListIt
                 </span>
               </td>
               <td className="px-4 py-3">
-                <button
-                  type="button"
-                  disabled
-                  className="cursor-not-allowed rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-400"
-                  title="Disponible en el próximo Gate"
-                  aria-label="Ver detalle: disponible en el próximo Gate"
+                <Link
+                  href={`/verifications/${item.routeId}`}
+                  className="inline-flex rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
                 >
                   Ver
-                </button>
+                </Link>
               </td>
             </tr>
           ))}

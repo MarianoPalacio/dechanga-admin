@@ -8,7 +8,7 @@
  *
  * Gate 2.3+: Auth para Session Cookies.
  * Gate 3.1+: Firestore Admin (solo lectura de verificaciones).
- * Storage: todavía fuera de alcance.
+ * Gate 3.2+: Storage Admin (Signed URLs temporales de documentos).
  */
 
 import "server-only";
@@ -18,6 +18,7 @@ import { Auth, getAuth } from "firebase-admin/auth";
 import { Firestore, getFirestore } from "firebase-admin/firestore";
 import { Storage, getStorage } from "firebase-admin/storage";
 
+import { getClientEnv } from "@/lib/env/client";
 import {
   getServerEnv,
   hasFirebaseAdminConfig,
@@ -47,6 +48,7 @@ export function getFirebaseAdminApp(): App {
 
   const env = getServerEnv();
   const privateKey = normalizeFirebasePrivateKey(env.FIREBASE_PRIVATE_KEY!);
+  const storageBucket = getClientEnv().NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
   return initializeApp({
     credential: cert({
@@ -55,6 +57,7 @@ export function getFirebaseAdminApp(): App {
       privateKey,
     }),
     projectId: env.FIREBASE_PROJECT_ID,
+    ...(storageBucket ? { storageBucket } : {}),
   });
 }
 
@@ -73,7 +76,7 @@ export function getFirebaseAdminFirestore(): Firestore {
 }
 
 /**
- * Storage administrativo. Stub diferido: no usar en Gate 2.
+ * Storage administrativo (Node.js). Gate 3.2: Signed URLs de lectura corta.
  */
 export function getFirebaseAdminStorage(): Storage {
   return getStorage(getFirebaseAdminApp());

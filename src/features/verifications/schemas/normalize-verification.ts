@@ -3,6 +3,7 @@
  * No expone DNI, fotos ni URLs sensibles. Sin importar firebase-admin (testeable en Node).
  */
 
+import { encodeVerificationRouteId } from "@/features/verifications/lib/verification-route-id";
 import {
   PENDING_VERIFICATION_STATUS,
   PendingVerificationListItem,
@@ -63,13 +64,53 @@ export function toSafeDate(value: unknown): Date | null {
 /**
  * Extrae uid del documento de verificación (campos auditados + alias tolerante).
  */
-function resolveVerificationUserId(data: Record<string, unknown>): string | null {
+export function resolveVerificationUserId(data: Record<string, unknown>): string | null {
   if (typeof data.uid === "string" && data.uid.trim().length > 0) {
     return data.uid.trim();
   }
 
   if (typeof data.user_id === "string" && data.user_id.trim().length > 0) {
     return data.user_id.trim();
+  }
+
+  return null;
+}
+
+/**
+ * Enmascara un UID completo para UI (extremos visibles).
+ */
+export function maskUserId(userId: string): string {
+  const trimmed = userId.trim();
+  if (trimmed.length <= 8) {
+    return "***";
+  }
+
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
+}
+
+/**
+ * Enmascara un DNI numérico: solo últimos dígitos visibles.
+ */
+export function maskDniNumber(value: unknown): string | null {
+  if (typeof value !== "string" && typeof value !== "number") {
+    return null;
+  }
+
+  const digits = String(value).replace(/\D/g, "");
+  if (digits.length < 4) {
+    return digits.length === 0 ? null : "***";
+  }
+
+  const visible = digits.slice(-3);
+  return `${"*".repeat(Math.max(digits.length - 3, 3))}${visible}`;
+}
+
+/**
+ * Interpreta booleanos de consentimiento de forma defensiva.
+ */
+export function parseOptionalBoolean(value: unknown): boolean | null {
+  if (typeof value === "boolean") {
+    return value;
   }
 
   return null;
@@ -191,8 +232,14 @@ export function normalizePendingVerification(
         ? verification.data.email.trim()
         : null;
 
+  const routeId = encodeVerificationRouteId(userId, verification.id);
+  if (!routeId) {
+    return null;
+  }
+
   return {
     id: verification.id,
+    routeId,
     userId,
     status,
     submittedAt: resolveSubmittedAt({

@@ -207,7 +207,23 @@ Campos mínimos:
 - `status`: `"pending_review"`
 - `privacy_accepted_at` / `terms_accepted_at`: Timestamp actual (opcional pero útil para fecha)
 
-En `users/test-user-id` (opcional): `email`, `first_name`, `last_name`.
+En `users/test-user-id` (opcional): `email`, `display_name` / `name`.
+
+## Detalle de verificación (Gate 3.2)
+
+| Aspecto | Detalle |
+| ------- | ------- |
+| Ruta | `/verifications/[id]` |
+| Id de ruta | opaco `base64url(uid:verificationId)` |
+| Lectura | `users/{uid}/identity_verifications/{id}` + `users/{uid}` |
+| Storage | Signed URL read, TTL 5 minutos |
+| Código | `get-verification-detail.ts`, `create-verification-document-view.ts` |
+| Cache | `force-dynamic` + `unstable_noStore` |
+| Robots | noindex / noarchive |
+
+Referencias Storage auditadas en docs reales: strings `https://firebasestorage.googleapis.com/...` con query `token=` en `selfie_path` y `dni_photo_path`. El panel las parsea y re-firma; no las reexpone tal cual.
+
+Aliases tolerados (si aparecieran): `user_id`, `dni`, `dni_front_path`, `dni_back_path`, `dni_dorso_path`, `dni_photo_back_path`, `first_name`/`last_name`, `date_of_birth`/`birth_date`.
 
 ## Session API (Gate 2.3)
 
@@ -273,6 +289,5 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 
 ## Pasos siguientes
 
-1. Detalle de verificación (Gate posterior).
-2. Aprobar / rechazar con política de conservación.
-3. Acceso a Storage solo con Gate explícito.
+1. Aprobar / rechazar con política de conservación.
+2. Acceso/escritura Storage solo con Gate explícito de retención.

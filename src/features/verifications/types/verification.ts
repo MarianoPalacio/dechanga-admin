@@ -1,6 +1,6 @@
 /**
  * Tipos del dominio de verificaciones de identidad (vista administrativa).
- * Basados en la estructura documentada de FlutterFlow / ARCHITECTURE.md.
+ * Basados en la estructura auditada de FlutterFlow / documentos reales Gate 3.2.
  */
 
 /** Estados válidos en la app móvil (documentados). */
@@ -15,13 +15,64 @@ export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
  */
 export const PENDING_VERIFICATION_STATUS: VerificationStatus = "pending_review";
 
-/** Fila normalizada para la UI (sin DNI, paths ni datos sensibles). */
+/** Duración de Signed URLs de lectura (Gate 3.2). */
+export const VERIFICATION_SIGNED_URL_TTL_MS = 5 * 60 * 1000;
+
+/** Fila normalizada para la UI de listado (sin DNI, paths ni datos sensibles). */
 export type PendingVerificationListItem = {
   id: string;
+  /** Parámetro opaco para /verifications/[id] (uid + verificationId). */
+  routeId: string;
   userId: string;
   status: VerificationStatus;
   /** Instantánea de envío/aceptación más confiable disponible, o null. */
   submittedAt: Date | null;
   displayName: string;
   email: string | null;
+};
+
+export type VerificationDocumentSlot = "selfie" | "dni_front" | "dni_back";
+
+export type VerificationDocumentView =
+  | {
+      slot: VerificationDocumentSlot;
+      status: "available";
+      signedUrl: string;
+      expiresAt: Date;
+    }
+  | {
+      slot: VerificationDocumentSlot;
+      status: "missing";
+    }
+  | {
+      slot: VerificationDocumentSlot;
+      status: "inaccessible";
+    }
+  | {
+      slot: VerificationDocumentSlot;
+      status: "unsupported";
+    };
+
+/** Detalle normalizado para UI (solo lectura). */
+export type VerificationDetail = {
+  id: string;
+  routeId: string;
+  userId: string;
+  maskedUserId: string;
+  status: VerificationStatus | "unknown";
+  displayName: string;
+  email: string | null;
+  maskedDni: string | null;
+  dateOfBirth: Date | null;
+  submittedAt: Date | null;
+  createdAt: Date | null;
+  privacyAccepted: boolean | null;
+  privacyAcceptedAt: Date | null;
+  termsAccepted: boolean | null;
+  termsAcceptedAt: Date | null;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  documentsDeletedAt: Date | null;
+  userMissing: boolean;
+  documents: VerificationDocumentView[];
 };

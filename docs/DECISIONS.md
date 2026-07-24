@@ -235,3 +235,24 @@ Formato: fecha, contexto, decisión, consecuencias.
 6. Errores de índice/permiso/config se mapean a códigos internos; la UI muestra mensaje genérico.
 
 **Impacto:** Lectura real con Admin SDK. Si en producción existiera un status literal `pending` o una colección top-level distinta, el listado quedaría vacío hasta alinear datos o el filtro. Aprobar/rechazar queda para un Gate posterior.
+
+---
+
+## ADR-017 — Gate 3.2: detalle de verificación con id opaco y Signed URLs
+
+**Fecha:** 2026-07-24  
+**Estado:** Aceptada
+
+**Contexto:** El documento vive en `users/{uid}/identity_verifications/{id}`. Un `[id]` corto no alcanza: `collectionGroup` + `FieldPath.documentId()` exige path completo. Las referencias Storage auditadas son URLs `firebasestorage.googleapis.com` con `token` de larga duración.
+
+**Decisión:**
+
+1. URL pública `/verifications/[id]` donde `id` es `base64url(uid:verificationId)`, validado con charset seguro (sin `/` ni `..`).
+2. Lectura directa por path construido solo tras decodificar/validar; si el `uid` del documento no coincide con el de la ruta → `not_found`.
+3. Enriquecer con `users/{uid}` (`display_name` / `name` / `email`).
+4. Parsear Storage refs → generar Signed URL Admin de lectura (TTL **5 minutos**). No persistir Signed URLs. No usar el token largo de FlutterFlow en la UI si la firma Admin funciona.
+5. Mostrar DNI enmascarado; no loguear paths/tokens/DNI.
+6. Permitir detalle de cualquier status conocido (o `unknown`) **sin acciones**.
+7. Imágenes con `<img>` server-rendered (evitar `remotePatterns` amplios de `next/image`).
+
+**Impacto:** Detalle revisable de forma segura. El dorso de DNI no está en el modelo actual. Aprobar/rechazar sigue fuera de alcance.

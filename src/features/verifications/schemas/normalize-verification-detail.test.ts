@@ -1,0 +1,117 @@
+/**
+ * Pruebas de normalización del detalle de verificación.
+ */
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { maskDniNumber, parseOptionalBoolean } from "./normalize-verification";
+import { normalizeVerificationDetail } from "./normalize-verification-detail";
+
+const missingDocuments = {
+  selfie: { slot: "selfie" as const, status: "missing" as const },
+  dniFront: { slot: "dni_front" as const, status: "missing" as const },
+  dniBack: { slot: "dni_back" as const, status: "missing" as const },
+};
+
+describe("maskDniNumber", () => {
+  it("enmascara conservando últimos 3 dígitos", () => {
+    assert.equal(maskDniNumber("12345678"), "*****678");
+  });
+
+  it("devuelve null ante vacío", () => {
+    assert.equal(maskDniNumber(""), null);
+    assert.equal(maskDniNumber(null), null);
+  });
+});
+
+describe("parseOptionalBoolean", () => {
+  it("acepta booleanos reales", () => {
+    assert.equal(parseOptionalBoolean(true), true);
+    assert.equal(parseOptionalBoolean(false), false);
+    assert.equal(parseOptionalBoolean("true"), null);
+  });
+});
+
+describe("normalizeVerificationDetail", () => {
+  it("arma detalle con campos auditados y usuario", () => {
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "pending_review",
+          dni_number: "30111222",
+          privacy_accepted: true,
+          terms_accepted: true,
+          privacy_accepted_at: new Date("2026-07-20T15:00:00.000Z"),
+          terms_accepted_at: new Date("2026-07-20T15:00:00.000Z"),
+        },
+        documentCreateTime: new Date("2026-07-20T14:00:00.000Z"),
+      },
+      {
+        exists: true,
+        data: {
+          display_name: "Ana Pérez",
+          email: "ana@example.com",
+        },
+      },
+      missingDocuments,
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    assert.equal(detail.status, "pending_review");
+    assert.equal(detail.displayName, "Ana Pérez");
+    assert.equal(detail.email, "ana@example.com");
+    assert.equal(detail.maskedDni, "*****222");
+    assert.equal(detail.privacyAccepted, true);
+    assert.equal(detail.userMissing, false);
+    assert.ok(detail.routeId);
+  });
+
+  it("tolera usuario faltante y status desconocido", () => {
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "weird_status",
+        },
+        documentCreateTime: null,
+      },
+      { exists: false, data: null },
+      missingDocuments,
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    assert.equal(detail.status, "unknown");
+    assert.equal(detail.userMissing, true);
+    assert.equal(detail.maskedDni, null);
+    assert.equal(detail.dateOfBirth, null);
+  });
+
+  it("incluye auditoría solo cuando hay valores", () => {
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "approved",
+          reviewed_at: new Date("2026-07-21T12:00:00.000Z"),
+          reviewed_by: "admin-uid",
+        },
+        documentCreateTime: null,
+      },
+      { exists: true, data: { name: "Usuario" } },
+      missingDocuments,
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    assert.equal(detail.status, "approved");
+    assert.equal(detail.reviewedBy, "admin-uid");
+    assert.ok(detail.reviewedAt);
+  });
+});

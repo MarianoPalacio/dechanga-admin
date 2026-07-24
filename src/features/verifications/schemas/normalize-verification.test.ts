@@ -114,6 +114,7 @@ describe("normalizePendingVerification", () => {
     assert.equal(result.displayName, "Usuario");
     assert.equal(result.email, null);
     assert.ok(result.submittedAt);
+    assert.ok(result.routeId);
   });
 
   it("completa nombre y email desde users", () => {
