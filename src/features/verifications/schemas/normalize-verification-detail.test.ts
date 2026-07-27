@@ -144,5 +144,80 @@ describe("normalizeVerificationDetail", () => {
     assert.equal(detail.documentsDeletedAt.getTime(), deletedAt.getTime());
     assert.equal(detail.documents[0]?.status, "deleted_by_policy");
     assert.equal(detail.documents[1]?.status, "deleted_by_policy");
+    assert.equal(detail.documents[2]?.slot, "dni_back");
+    assert.equal(detail.documents[2]?.status, "deleted_by_policy");
+  });
+
+  it("incluye dorso disponible cuando hay Signed URL de dni_back_path", () => {
+    const expiresAt = new Date("2026-07-24T16:05:00.000Z");
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "pending_review",
+          dni_photo_path: "users/u/frente.jpg",
+          dni_back_path: "users/u/dorso.jpg",
+          selfie_path: "users/u/selfie.jpg",
+        },
+        documentCreateTime: null,
+      },
+      { exists: true, data: { name: "Usuario" } },
+      {
+        selfie: {
+          slot: "selfie",
+          status: "available",
+          signedUrl: "https://signed.example/selfie",
+          expiresAt,
+        },
+        dniFront: {
+          slot: "dni_front",
+          status: "available",
+          signedUrl: "https://signed.example/front",
+          expiresAt,
+        },
+        dniBack: {
+          slot: "dni_back",
+          status: "available",
+          signedUrl: "https://signed.example/back",
+          expiresAt,
+        },
+      },
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    const back = detail.documents.find((document) => document.slot === "dni_back");
+    assert.ok(back);
+    assert.equal(back.status, "available");
+    if (back.status === "available") {
+      assert.equal(back.signedUrl, "https://signed.example/back");
+    }
+  });
+
+  it("detalle antiguo sin dorso deja slot dni_back como missing", () => {
+    const detail = normalizeVerificationDetail(
+      {
+        id: "verif1234567890abcd",
+        data: {
+          uid: "userUid123456789012345678",
+          status: "pending_review",
+          dni_photo_path: "users/u/frente.jpg",
+          selfie_path: "users/u/selfie.jpg",
+        },
+        documentCreateTime: null,
+      },
+      { exists: true, data: { name: "Usuario" } },
+      {
+        selfie: { slot: "selfie", status: "missing" },
+        dniFront: { slot: "dni_front", status: "missing" },
+        dniBack: { slot: "dni_back", status: "missing" },
+      },
+      "userUid123456789012345678",
+    );
+
+    assert.ok(detail);
+    assert.equal(detail.documents[2]?.slot, "dni_back");
+    assert.equal(detail.documents[2]?.status, "missing");
   });
 });

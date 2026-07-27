@@ -1,19 +1,21 @@
 /**
  * Campos reales de Storage sensibles en identity_verifications (Gate 3.5).
- * Solo incluye claves auditadas o aliases ya usados en el detalle.
+ * Canónicos: dni_photo_path (frente), dni_back_path (dorso), selfie_path.
  */
 
-/** Campos primarios auditados en producción. */
-export const PRIMARY_SENSITIVE_STORAGE_FIELDS = ["dni_photo_path", "selfie_path"] as const;
+/** Campos canónicos usados por la app móvil y el panel. */
+export const PRIMARY_SENSITIVE_STORAGE_FIELDS = [
+  "dni_photo_path",
+  "dni_back_path",
+  "selfie_path",
+] as const;
 
 /**
- * Aliases tolerados solo si aparecen (lectura/borrado defensivo).
- * El dorso no existe en muestreos reales; se mantiene por compatibilidad.
+ * Aliases tolerados solo en lectura/borrado defensivo (documentos legacy).
  */
 export const ALIAS_SENSITIVE_STORAGE_FIELDS = [
   "dni_front_path",
   "dni_frente_path",
-  "dni_back_path",
   "dni_dorso_path",
   "dni_photo_back_path",
 ] as const;

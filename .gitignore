@@ -45,3 +45,6 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Configuración local de editor (no versionar)
+.cursor/

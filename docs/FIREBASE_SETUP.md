@@ -221,9 +221,15 @@ En `users/test-user-id` (opcional): `email`, `display_name` / `name`.
 | Cache | `force-dynamic` + `unstable_noStore` |
 | Robots | noindex / noarchive |
 
-Referencias Storage auditadas en docs reales: strings `https://firebasestorage.googleapis.com/...` con query `token=` en `selfie_path` y `dni_photo_path`. El panel las parsea y re-firma; no las reexpone tal cual.
+Referencias Storage auditadas: strings `https://firebasestorage.googleapis.com/...` con query `token=` (o path relativo / `gs://`) en:
 
-Aliases tolerados (si aparecieran): `user_id`, `dni`, `dni_front_path`, `dni_back_path`, `dni_dorso_path`, `dni_photo_back_path`, `first_name`/`last_name`, `date_of_birth`/`birth_date`.
+- `selfie_path`
+- `dni_photo_path` (frente)
+- `dni_back_path` (dorso; canónico; ausente en verificaciones anteriores)
+
+El panel las parsea y re-firma; no las reexpone tal cual. Si `documents_deleted_at` existe, no genera Signed URLs.
+
+Aliases tolerados (legacy): `user_id`, `dni`, `dni_front_path`, `dni_dorso_path`, `dni_photo_back_path`, `first_name`/`last_name`, `date_of_birth`/`birth_date`.
 
 ## Aprobar / rechazar (Gate 3.3)
 
@@ -251,7 +257,7 @@ Aliases tolerados (si aparecieran): `user_id`, `dni`, `dni_front_path`, `dni_bac
 | Aspecto | Detalle |
 | ------- | ------- |
 | Antigüedad | 3 días desde `reviewed_at` (UTC) |
-| Campos Storage | `selfie_path`, `dni_photo_path` (prefijo `users/`) |
+| Campos Storage | `selfie_path`, `dni_photo_path`, `dni_back_path` (prefijo `users/`) |
 | CLI dry-run | `npm run retention:documents -- --dry-run` |
 | CLI real | `npm run retention:documents -- --execute` |
 | Cron | `POST /api/internal/retention/documents` + `RETENTION_CRON_SECRET` |

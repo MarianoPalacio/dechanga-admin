@@ -10,10 +10,11 @@ feature/*  →  desarrollos  →  main
 - Esta fundación se trabaja en `feature/admin-foundation`.
 - No push ni remote hasta autorización explícita.
 
-## Archivos de orientación para agentes
+## Convenciones de producto
 
-- `.cursor/rules/dechanga-admin.mdc` — restricciones permanentes del producto (Firebase, Git, TypeScript).
-- `AGENTS.md` — aviso de create-next-app sobre APIs de **esta** versión de Next.js (leer docs en `node_modules/next/dist/docs/`). No duplica las reglas de producto.
+Las restricciones permanentes (Firebase, FlutterFlow, autenticación administrativa, Git y TypeScript) están documentadas en `docs/SECURITY.md`, `docs/FIREBASE_SETUP.md` y `docs/DECISIONS.md`.
+
+Para APIs de Next.js en esta versión del proyecto, consultar la documentación local en `node_modules/next/dist/docs/` ante cambios o deprecaciones.
 
 ## Comandos
 
@@ -65,7 +66,7 @@ npm run format:check
 - [ ] Sin lecturas/escrituras Firebase no autorizadas
 - [ ] Mock imposible de habilitar conceptualmente en production
 - [ ] Docs actualizados si cambió arquitectura (`docs/`, `docs/DECISIONS.md`)
-- [ ] Commit solo si el usuario lo pidió
+- [ ] Commit autorizado por el responsable del módulo
 
 ## Autenticación en desarrollo
 

@@ -255,7 +255,7 @@ Formato: fecha, contexto, decisión, consecuencias.
 6. Permitir detalle de cualquier status conocido (o `unknown`) **sin acciones**.
 7. Imágenes con `<img>` server-rendered (evitar `remotePatterns` amplios de `next/image`).
 
-**Impacto:** Detalle revisable de forma segura. El dorso de DNI no está en el modelo actual. Aprobar/rechazar sigue fuera de alcance.
+**Impacto:** Detalle revisable de forma segura. El dorso canónico es `dni_back_path` (compatible con docs antiguos sin dorso). Aprobar/rechazar sigue fuera de alcance de este ADR.
 ---
 
 ## ADR-018 — Gate 3.3: decisión atómica aprobar/rechazar
@@ -308,7 +308,7 @@ Formato: fecha, contexto, decisión, consecuencias.
 
 1. **Criterio:** `status ∈ {approved, rejected}`, `reviewed_at ≤ now−3d` (UTC), sin `documents_deleted_at`, con al menos una ref sensible.
 2. **Base temporal:** `reviewed_at` (no el cliente).
-3. **Archivos:** `dni_photo_path`, `selfie_path` (+ aliases defensivos). Prefijo obligatorio `users/{uid}/…`.
+3. **Archivos:** `dni_photo_path`, `dni_back_path`, `selfie_path` (+ aliases defensivos). Prefijo obligatorio `users/{uid}/…`.
 4. **Parseo:** URLs Firebase download / `gs://` / path relativo; bucket debe coincidir; sin traversal.
 5. **Idempotencia:** object-not-found = OK; refs inválidas o errores temporales **no** marcan `documents_deleted_at`.
 6. **Firestore al éxito:** `documents_deleted_at = serverTimestamp()` + `FieldValue.delete()` de campos de ruta (no conservar tokens).

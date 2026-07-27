@@ -197,13 +197,25 @@ describe("resolveDeletableStorageObject", () => {
 });
 
 describe("sensitive storage fields", () => {
-  it("recolecta campos reales", () => {
+  it("recolecta campos canónicos incluyendo dorso", () => {
     const refs = collectSensitiveStorageReferences({
       selfie_path: "users/a/s.jpg",
       dni_photo_path: "users/a/d.jpg",
+      dni_back_path: "users/a/back.jpg",
       other: "x",
     });
-    assert.equal(refs.length, 2);
+    assert.equal(refs.length, 3);
+    assert.ok(refs.some((ref) => ref.field === "dni_back_path"));
     assert.equal(hasSensitiveStorageReferences({ selfie_path: "" }), false);
+  });
+
+  it("retención incluye dorso aunque falte selfie", () => {
+    assert.equal(
+      hasSensitiveStorageReferences({
+        dni_photo_path: "users/a/front.jpg",
+        dni_back_path: "users/a/back.jpg",
+      }),
+      true,
+    );
   });
 });

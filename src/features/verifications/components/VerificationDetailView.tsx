@@ -99,7 +99,11 @@ function DocumentCard({ document }: { document: VerificationDocumentView }) {
         />
       ) : null}
       {document.status === "missing" ? (
-        <p className="text-sm text-slate-500">Archivo no disponible.</p>
+        <p className="text-sm text-slate-500">
+          {document.slot === "dni_back"
+            ? "No se adjuntó dorso del DNI."
+            : "Archivo no disponible."}
+        </p>
       ) : null}
       {document.status === "inaccessible" ? (
         <p className="text-sm text-slate-500">No se pudo acceder al archivo.</p>

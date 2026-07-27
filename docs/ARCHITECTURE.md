@@ -81,7 +81,6 @@ src/
     errors/
     firebase/
 docs/
-.cursor/rules/
 ```
 
 ## Runtime
@@ -121,7 +120,7 @@ users/{uid}/identity_verifications/{verificationId}
 
 - **URL:** `/verifications/[id]` con id opaco `base64url(uid:verificationId)` (ADR-017)
 - **Lectura directa:** `users/{uid}/identity_verifications/{id}` + `users/{uid}`
-- **Storage:** parsea `selfie_path` / `dni_photo_path` (URLs Firebase download con token en origen) → Signed URL Admin TTL 5 min
+- **Storage:** parsea `selfie_path` / `dni_photo_path` / `dni_back_path` (URLs Firebase download con token en origen) → Signed URL Admin TTL 5 min
 - **Imágenes:** `<img>` controlado (no `next/image` / remotePatterns abiertos)
 - **Privacidad:** DNI y UID enmascarados; `dynamic=force-dynamic`; `unstable_noStore`; robots noindex/noarchive
 - **Estados:** permite ver `pending_review`, `approved` y `rejected` sin acciones de escritura
@@ -148,6 +147,7 @@ Campos actuales de verificación (auditados en producción):
 - `uid`
 - `dni_number`
 - `dni_photo_path`
+- `dni_back_path` (dorso; opcional en registros antiguos)
 - `selfie_path`
 - `status`
 - `privacy_accepted`
@@ -182,7 +182,7 @@ Al aprobar o rechazar (Gate 3.3 escribe auditoría; el borrado de archivos es fu
 - `documents_deleted_at` (Gate 3.5; tras borrado Storage)
 
 Se conserva `dni_number`.  
-A las 72h (Gate futuro) se eliminan de Storage solo los objetos de `dni_photo_path` y `selfie_path`, y luego se limpian esos campos en Firestore.  
+A los 3 días desde `reviewed_at` se eliminan de Storage los objetos de `dni_photo_path`, `dni_back_path` y `selfie_path`, y luego se limpian esos campos en Firestore.  
 **Nunca** eliminar toda la carpeta `users/{uid}/`.
 
 La app móvil ignorará los campos adicionales.

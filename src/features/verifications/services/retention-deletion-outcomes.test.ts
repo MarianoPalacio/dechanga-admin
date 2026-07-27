@@ -94,6 +94,36 @@ describe("retention deletion outcomes", () => {
     assert.equal(result.canMarkDeleted, true);
   });
 
+  it("retención incluye dorso del DNI", () => {
+    const result = simulateDeletionPass({
+      expectedBucket: bucket,
+      refs: [
+        `gs://${bucket}/users/u1/selfie.jpg`,
+        `gs://${bucket}/users/u1/frente.jpg`,
+        `gs://${bucket}/users/u1/dorso.jpg`,
+      ],
+      deleteImpl: () => "deleted",
+    });
+    assert.equal(result.deleted, 3);
+    assert.equal(result.canMarkDeleted, true);
+  });
+
+  it("error en el borrado del dorso impide marcar documents_deleted_at", () => {
+    const result = simulateDeletionPass({
+      expectedBucket: bucket,
+      refs: [
+        `gs://${bucket}/users/u1/selfie.jpg`,
+        `gs://${bucket}/users/u1/frente.jpg`,
+        `gs://${bucket}/users/u1/dorso.jpg`,
+      ],
+      deleteImpl: (_bucket, objectPath) =>
+        objectPath.endsWith("/dorso.jpg") ? "error" : "deleted",
+    });
+    assert.equal(result.deleted, 2);
+    assert.equal(result.errors, 1);
+    assert.equal(result.canMarkDeleted, false);
+  });
+
   it("referencia inválida bloquea marca", () => {
     const result = simulateDeletionPass({
       expectedBucket: bucket,

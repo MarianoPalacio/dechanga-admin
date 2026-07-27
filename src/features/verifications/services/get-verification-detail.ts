@@ -7,6 +7,11 @@ import "server-only";
 
 import { decodeVerificationRouteId } from "@/features/verifications/lib/verification-route-id";
 import { normalizeVerificationDetail } from "@/features/verifications/schemas/normalize-verification-detail";
+import {
+  areVerificationDocumentsDeleted,
+  createDeletedByPolicyDocumentViews,
+  resolveVerificationDocumentRawReferences,
+} from "@/features/verifications/schemas/resolve-verification-document-refs";
 import { createVerificationDocumentView } from "@/features/verifications/services/create-verification-document-view";
 import { VerificationDetail } from "@/features/verifications/types/verification";
 import { getFirebaseAdminFirestore } from "@/lib/firebase/admin";
@@ -104,31 +109,21 @@ export async function getVerificationDetail(
     const userSnap = await firestore.collection("users").doc(parts.userId).get();
 
     stage = "sign_documents";
-    const documentsDeletedAt = verificationData.documents_deleted_at;
-    const documentsAlreadyDeleted =
-      documentsDeletedAt !== null && documentsDeletedAt !== undefined;
+    const documentsAlreadyDeleted = areVerificationDocumentsDeleted(
+      verificationData.documents_deleted_at,
+    );
 
-    const [selfie, dniFront, dniBack] = documentsAlreadyDeleted
-      ? [
-          { slot: "selfie" as const, status: "deleted_by_policy" as const },
-          { slot: "dni_front" as const, status: "deleted_by_policy" as const },
-          { slot: "dni_back" as const, status: "deleted_by_policy" as const },
-        ]
-      : await Promise.all([
-          createVerificationDocumentView("selfie", verificationData.selfie_path),
-          createVerificationDocumentView(
-            "dni_front",
-            verificationData.dni_photo_path ??
-              verificationData.dni_front_path ??
-              verificationData.dni_frente_path,
-          ),
-          createVerificationDocumentView(
-            "dni_back",
-            verificationData.dni_back_path ??
-              verificationData.dni_dorso_path ??
-              verificationData.dni_photo_back_path,
-          ),
-        ]);
+    const documentViews = documentsAlreadyDeleted
+      ? createDeletedByPolicyDocumentViews()
+      : await (async () => {
+          const refs = resolveVerificationDocumentRawReferences(verificationData);
+          const [selfie, dniFront, dniBack] = await Promise.all([
+            createVerificationDocumentView("selfie", refs.selfie),
+            createVerificationDocumentView("dni_front", refs.dniFront),
+            createVerificationDocumentView("dni_back", refs.dniBack),
+          ]);
+          return { selfie, dniFront, dniBack };
+        })();
 
     stage = "normalize";
     const detail = normalizeVerificationDetail(
@@ -141,7 +136,7 @@ export async function getVerificationDetail(
         exists: userSnap.exists,
         data: userSnap.exists ? (userSnap.data() as Record<string, unknown>) : null,
       },
-      { selfie, dniFront, dniBack },
+      documentViews,
       parts.userId,
     );
 
