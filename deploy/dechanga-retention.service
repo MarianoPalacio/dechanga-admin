@@ -1,0 +1,29 @@
+# Plantilla systemd — lote de retención documental (Gate 3.5).
+# Invoca el endpoint interno del panel; requiere dechanga-admin en ejecución.
+# Instalación:
+#   sudo cp deploy/dechanga-retention.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+
+[Unit]
+Description=DeChanga Admin — retención de documentación sensible (un lote)
+Documentation=file:///var/www/dechanga-admin/docs/DEPLOY_LIGHTSAIL.md
+After=network-online.target dechanga-admin.service
+Wants=dechanga-admin.service
+
+[Service]
+Type=oneshot
+User=dechanga-admin
+Group=dechanga-admin
+
+EnvironmentFile=-/etc/dechanga-admin/dechanga-admin.env
+
+# Usa el secreto del mismo archivo de entorno que la app (expansión vía bash).
+ExecStart=/usr/bin/bash -ec 'curl -fsS -X POST \
+  -H "Content-Type: application/json" \
+  -H "x-retention-cron-secret: ${RETENTION_CRON_SECRET}" \
+  --data "{\"dryRun\":false,\"limit\":50}" \
+  http://127.0.0.1:${PORT:-3000}/api/internal/retention/documents'
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dechanga-retention

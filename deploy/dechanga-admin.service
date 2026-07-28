@@ -1,0 +1,44 @@
+# Plantilla systemd — aplicación DeChanga Admin (Next.js standalone).
+# Instalación (en el servidor, no automatizada desde el repo):
+#   sudo cp deploy/dechanga-admin.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now dechanga-admin
+
+[Unit]
+Description=DeChanga Admin (Next.js)
+Documentation=file:///var/www/dechanga-admin/docs/DEPLOY_LIGHTSAIL.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dechanga-admin
+Group=dechanga-admin
+WorkingDirectory=/var/www/dechanga-admin/.next/standalone
+
+EnvironmentFile=-/etc/dechanga-admin/dechanga-admin.env
+
+# Valores por defecto si no están en EnvironmentFile
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+
+ExecStart=/usr/bin/node server.js
+
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Endurecimiento básico
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/dechanga-admin
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dechanga-admin
+
+[Install]
+WantedBy=multi-user.target

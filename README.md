@@ -52,8 +52,13 @@ Para validar Gate 3.5: crear fixture → dry-run/`--execute` con `--only-uid` �
 
 Cron opcional: `POST /api/internal/retention/documents` + header `x-retention-cron-secret`.
 
+## Despliegue (Lightsail)
+
+Ver [DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md) — Ubuntu 24.04, Node 22, Nginx, systemd, build **standalone**.
+
 ## Documentación
 
+- [DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md)
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
 - [DECISIONS.md](docs/DECISIONS.md)
