@@ -79,5 +79,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     markedDeleted: summary.markedDeleted,
     skipped: summary.skipped,
     errors: summary.errors,
+    pagesFetched: summary.pagesFetched,
+    hasMore: summary.hasMore,
   });
 }

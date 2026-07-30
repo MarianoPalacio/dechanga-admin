@@ -258,12 +258,74 @@ Aliases tolerados (legacy): `user_id`, `dni`, `dni_front_path`, `dni_dorso_path`
 | ------- | ------- |
 | Antigüedad | 3 días desde `reviewed_at` (UTC) |
 | Campos Storage | `selfie_path`, `dni_photo_path`, `dni_back_path` (prefijo `users/`) |
+| Consulta | Por cada status `approved`/`rejected`: `reviewed_at <= cutoff`, `orderBy reviewed_at ASC`, páginas con cursor |
+| Filtro local | Sin `documents_deleted_at`; con refs sensibles |
+| Tope por run | `maxDocumentsPerRun` (default 1000); si `hasMore`, repetir job |
+| Índices | Ver sección siguiente (obligatorios antes de producción) |
 | CLI dry-run | `npm run retention:documents -- --dry-run` |
 | CLI real | `npm run retention:documents -- --execute` |
 | Cron | `POST /api/internal/retention/documents` + `RETENTION_CRON_SECRET` |
 | Post-borrado | `documents_deleted_at` + delete de campos de ruta |
 
 La eliminación de objetos en Storage es **irreversible**.
+
+### Índices Firestore obligatorios (retención)
+
+La retención **falla** con `FAILED_PRECONDITION` / “The query requires an index” si estos índices no existen o no están en estado **Enabled**.
+
+Definición versionada en el repo: [`firestore.indexes.json`](../firestore.indexes.json).
+
+| Scope | Collection group | Campos |
+| ----- | ---------------- | ------ |
+| **COLLECTION_GROUP** | `identity_verifications` | `status` ASC, `reviewed_at` ASC |
+| **COLLECTION** | `identity_verifications` | `status` ASC, `reviewed_at` ASC |
+
+- **COLLECTION_GROUP:** corrida normal (`collectionGroup`).
+- **COLLECTION:** corridas con `--only-uid` (subcolección `users/{uid}/identity_verifications`).
+
+#### Crear desde Firebase Console (sin Firebase CLI)
+
+1. Abrir [Firebase Console](https://console.firebase.google.com) → proyecto DeChanga → **Build** → **Firestore Database**.
+2. Pestaña **Indexes** → **Composite**.
+3. **Create index** (repetir para ambos scopes):
+
+**Índice A — collection group (producción / cron)**
+
+- Collection ID: `identity_verifications`
+- Query scope: **Collection group**
+- Fields:
+  - `status` → Ascending
+  - `reviewed_at` → Ascending
+- Create → esperar estado **Enabled**
+
+**Índice B — collection (fixture / `--only-uid`)**
+
+- Collection ID: `identity_verifications`
+- Query scope: **Collection**
+- Fields:
+  - `status` → Ascending
+  - `reviewed_at` → Ascending
+- Create → esperar estado **Enabled**
+
+4. Alternativa rápida: ejecutar un dry-run de retención; si falta el índice, el error de Admin SDK incluye una URL para crearlo con un clic. Preferir crearlos **antes** del go-live.
+
+#### Desplegar con Firebase CLI (opcional)
+
+Si más adelante se agrega `firebase.json` al repo:
+
+```bash
+firebase deploy --only firestore:indexes
+```
+
+Hasta entonces, la fuente de verdad del índice es `firestore.indexes.json` + alta manual en Console.
+
+#### Verificación pre-producción
+
+```bash
+npm run retention:documents -- --dry-run --limit=10
+```
+
+Debe completar sin `FAILED_PRECONDITION` / “requires an index”. Si falla, no desplegar el cron hasta que ambos índices estén **Enabled**.
 
 ## Session API (Gate 2.3)
 

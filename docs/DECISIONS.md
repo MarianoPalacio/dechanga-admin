@@ -312,9 +312,31 @@ Formato: fecha, contexto, decisión, consecuencias.
 4. **Parseo:** URLs Firebase download / `gs://` / path relativo; bucket debe coincidir; sin traversal.
 5. **Idempotencia:** object-not-found = OK; refs inválidas o errores temporales **no** marcan `documents_deleted_at`.
 6. **Firestore al éxito:** `documents_deleted_at = serverTimestamp()` + `FieldValue.delete()` de campos de ruta (no conservar tokens).
-7. **Consulta:** `collectionGroup` + `status in [approved,rejected]` + limit; elegibilidad por edad/`documents_deleted_at` en memoria.
+7. **Consulta (actualizada ADR-021):** por cada `status` (`approved` / `rejected`), `reviewed_at <= cutoff`, `orderBy reviewed_at ASC`, paginación por cursor; `documents_deleted_at` / refs sensibles en memoria.
 8. **Ejecución:** servicio + CLI `npm run retention:documents` (dry-run por defecto; `--execute` para real) + endpoint opcional `POST /api/internal/retention/documents` con `RETENTION_CRON_SECRET`.
 9. **Scheduler:** Cloud Scheduler → endpoint (recomendado) o ejecución manual hasta automatizar.
 10. **UI:** sin Signed URLs si hay `documents_deleted_at`; mensaje de política de conservación.
 
 **Impacto:** Borrado de Storage es irreversible. Dry-run obligatorio antes de `--execute`. No procesa `pending_review`.
+
+---
+
+## ADR-021 — Retención: consulta por cutoff + paginación por cursor
+
+**Fecha:** 2026-07-28  
+**Estado:** Aceptada
+
+**Contexto:** ADR-020 usaba `status in` + `limit` sin filtrar `reviewed_at` en Firestore. Un lote de revisadas recientes podía desplazar indefinidamente a las elegibles antiguas.
+
+**Decisión:**
+
+1. Una consulta por status (`approved`, luego `rejected`) evita limitaciones de `in` + desigualdad.
+2. Filtro remoto: `reviewed_at <= cutoff` (UTC, 3 días por defecto).
+3. Orden: `reviewed_at ASC` (primero las más antiguas).
+4. Paginación: `limit(pageSize)` + `startAfter(cursor)` hasta agotar o alcanzar `maxDocumentsPerRun` (default 1000).
+5. Si `hasMore=true`, el cron/CLI debe reejecutarse; la siguiente pasada sigue en oldest-first.
+6. En memoria: omitir `documents_deleted_at` presente y docs sin refs sensibles (Firestore no consulta bien “campo ausente”).
+7. Índice collection group **y** collection: `status` ASC + `reviewed_at` ASC (ver `firestore.indexes.json` y `docs/FIREBASE_SETUP.md`). Obligatorio antes de producción.
+8. Sin cambios de negocio: conservar `dni_number`, borrar solo paths sensibles, marcar `documents_deleted_at`, no reprocesar ya borrados.
+
+**Impacto:** Cobertura completa de elegibles a escala; lecturas adicionales de docs ya marcados con `documents_deleted_at` (skip barato). Sin el índice compuesto la retención no arranca (`FAILED_PRECONDITION`).
