@@ -137,10 +137,12 @@ users/{uid}/identity_verifications/{verificationId}
 ### Gate 3.5 — retención Storage
 
 - **Criterio:** approved/rejected + `reviewed_at` ≤ now−3d + sin `documents_deleted_at`
-- **Servicio:** `deleteExpiredVerificationDocuments` (idempotente; dry-run)
+- **Consulta:** por status (`approved` / `rejected`) + `reviewed_at <= cutoff` + `orderBy reviewed_at ASC` + paginación cursor; filtros `documents_deleted_at` / refs en memoria
+- **Servicio:** `deleteExpiredVerificationDocuments` (idempotente; dry-run; `hasMore` si hay más páginas)
 - **CLI:** `npm run retention:documents`
 - **Cron opcional:** `POST /api/internal/retention/documents` + `RETENTION_CRON_SECRET`
 - **UI:** sin Signed URLs si documentación eliminada
+- **Índice:** COLLECTION_GROUP y COLLECTION `status` ASC + `reviewed_at` ASC (`firestore.indexes.json`; crear en Console antes de producción)
 
 Campos actuales de verificación (auditados en producción):
 

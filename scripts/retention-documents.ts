@@ -5,7 +5,7 @@
  * Uso:
  *   npm run retention:documents -- --dry-run
  *   npm run retention:documents -- --dry-run --limit=20 --older-than-days=3
- *   npm run retention:documents -- --execute --limit=20
+ *   npm run retention:documents -- --execute --limit=20 --max-documents=500
  *   npm run retention:documents -- --execute --only-uid=<fixtureUid>
  */
 
@@ -90,6 +90,7 @@ async function main(): Promise<void> {
   const dryRun = execute ? false : dryRunFlag !== false;
 
   const limitRaw = readArg(argv, "limit");
+  const maxDocsRaw = readArg(argv, "max-documents");
   const olderRaw = readArg(argv, "older-than-days");
   const onlyUidRaw = readArg(argv, "only-uid");
 
@@ -97,6 +98,8 @@ async function main(): Promise<void> {
     typeof limitRaw === "string"
       ? Number.parseInt(limitRaw, 10)
       : DEFAULT_RETENTION_BATCH_LIMIT;
+  const maxDocumentsPerRun =
+    typeof maxDocsRaw === "string" ? Number.parseInt(maxDocsRaw, 10) : undefined;
   const olderThanDays =
     typeof olderRaw === "string"
       ? parseOlderThanDays(olderRaw, DEFAULT_RETENTION_OLDER_THAN_DAYS)
@@ -105,6 +108,15 @@ async function main(): Promise<void> {
 
   if (!Number.isFinite(limit) || limit < 1) {
     console.error("[retention] invalid --limit");
+    process.exitCode = 1;
+    return;
+  }
+
+  if (
+    maxDocumentsPerRun !== undefined &&
+    (!Number.isFinite(maxDocumentsPerRun) || maxDocumentsPerRun < 1)
+  ) {
+    console.error("[retention] invalid --max-documents");
     process.exitCode = 1;
     return;
   }
@@ -125,7 +137,7 @@ async function main(): Promise<void> {
     console.info("[retention] EXECUTE mode: will delete Storage objects and update Firestore");
     if (!onlyUserId) {
       console.info(
-        "[retention] warning: sin --only-uid se procesan todos los candidatos del lote",
+        "[retention] warning: sin --only-uid se procesan candidatos paginados (reviewed_at vencido)",
       );
     }
   } else {
@@ -135,10 +147,16 @@ async function main(): Promise<void> {
   const summary = await deleteExpiredVerificationDocuments({
     dryRun,
     limit,
+    maxDocumentsPerRun,
     olderThanDays,
     onlyUserId,
   });
 
+  if (summary.hasMore) {
+    console.info(
+      "[retention] hasMore=true: quedan candidatos; volver a ejecutar o subir --max-documents",
+    );
+  }
   console.info("[retention] summary", summary);
 }
 

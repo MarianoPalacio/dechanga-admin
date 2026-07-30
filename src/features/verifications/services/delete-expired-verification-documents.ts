@@ -1,11 +1,13 @@
 /**
  * Servicio server-only: eliminación idempotente de documentación sensible vencida (Gate 3.5).
+ * Consulta por status + reviewed_at <= cutoff, paginación por cursor, oldest-first.
  * No toca la transacción de aprobar/rechazar. No borra el documento Firestore.
  */
 
 import "server-only";
 
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import type { Query } from "firebase-admin/firestore";
 
 import { getClientEnv } from "@/lib/env/client";
 import { getFirebaseAdminFirestore, getFirebaseAdminStorage } from "@/lib/firebase/admin";
@@ -18,13 +20,22 @@ import {
   parseOlderThanDays,
   RETENTION_REVIEWED_STATUSES,
 } from "@/features/verifications/schemas/retention-eligibility";
+import {
+  DEFAULT_RETENTION_MAX_DOCUMENTS_PER_RUN,
+  DEFAULT_RETENTION_PAGE_SIZE,
+  iterateRetentionCandidates,
+  resolveRetentionMaxDocumentsPerRun,
+  resolveRetentionPageSize,
+  RetentionCandidateQueryPort,
+} from "@/features/verifications/schemas/retention-candidate-query";
 import { resolveDeletableStorageObject } from "@/features/verifications/schemas/resolve-deletable-storage-object";
 import {
   collectSensitiveStorageReferences,
   SENSITIVE_STORAGE_FIELD_KEYS,
 } from "@/features/verifications/schemas/sensitive-storage-fields";
 
-export const DEFAULT_RETENTION_BATCH_LIMIT = 50;
+/** @deprecated Usar DEFAULT_RETENTION_PAGE_SIZE; se mantiene por compatibilidad CLI. */
+export const DEFAULT_RETENTION_BATCH_LIMIT = DEFAULT_RETENTION_PAGE_SIZE;
 
 export type RetentionDeleteObjectResult =
   | "deleted"
@@ -38,19 +49,28 @@ export type RetentionStorageAdapter = {
 
 export type DeleteExpiredVerificationDocumentsOptions = {
   dryRun?: boolean;
+  /** Tamaño de página Firestore (antes: limit del lote único). */
   limit?: number;
+  /** Tope de documentos leídos en esta ejecución (páginas × status). */
+  maxDocumentsPerRun?: number;
   olderThanDays?: number;
   now?: Date;
   storage?: RetentionStorageAdapter;
   expectedBucket?: string;
   /** Si se define, solo procesa verificaciones de ese uid (p. ej. fixture). */
   onlyUserId?: string;
+  /** Puerto de consulta (tests). Por defecto Firestore Admin. */
+  candidateQuery?: RetentionCandidateQueryPort;
 };
 
 export type RetentionRunSummary = {
   dryRun: boolean;
   olderThanDays: number;
   cutoffIso: string;
+  pageSize: number;
+  maxDocumentsPerRun: number;
+  pagesFetched: number;
+  hasMore: boolean;
   evaluated: number;
   eligible: number;
   processed: number;
@@ -102,20 +122,65 @@ export function createFirebaseRetentionStorageAdapter(): RetentionStorageAdapter
 }
 
 /**
- * Elimina un objeto y normaliza 404 vía getMetadata si ignoreNotFound no alcanza.
+ * Puerto Firestore: un status por consulta + reviewed_at <= cutoff + orderBy ASC + cursor.
+ */
+export function createFirebaseRetentionCandidateQueryPort(): RetentionCandidateQueryPort {
+  return {
+    async fetchPage(params) {
+      const firestore = getFirebaseAdminFirestore();
+      const cutoffTimestamp = Timestamp.fromDate(params.cutoff);
+
+      let query: Query = params.onlyUserId
+        ? firestore
+            .collection("users")
+            .doc(params.onlyUserId)
+            .collection("identity_verifications")
+        : firestore.collectionGroup("identity_verifications");
+
+      query = query
+        .where("status", "==", params.status)
+        .where("reviewed_at", "<=", cutoffTimestamp)
+        .orderBy("reviewed_at", "asc")
+        .limit(params.pageSize);
+
+      if (params.cursor) {
+        query = query.startAfter(params.cursor);
+      }
+
+      const snapshot = await query.get();
+      const documents = [];
+
+      for (const doc of snapshot.docs) {
+        const userId = doc.ref.parent.parent?.id;
+        if (!userId) {
+          continue;
+        }
+
+        documents.push({
+          id: doc.id,
+          userId,
+          data: doc.data() as Record<string, unknown>,
+        });
+      }
+
+      const lastDoc = snapshot.docs[snapshot.docs.length - 1];
+      const nextCursor =
+        snapshot.size === params.pageSize && lastDoc !== undefined ? lastDoc : null;
+
+      return { documents, nextCursor };
+    },
+  };
+}
+
+/**
+ * Elimina un objeto y normaliza resultados idempotentes.
  */
 async function deleteObjectWithIdempotency(
   adapter: RetentionStorageAdapter,
   bucket: string,
   objectPath: string,
 ): Promise<RetentionDeleteObjectResult> {
-  const first = await adapter.deleteObject(bucket, objectPath);
-  if (first === "deleted") {
-    // Con ignoreNotFound, "deleted" puede significar también ya inexistente.
-    return "deleted";
-  }
-
-  return first;
+  return adapter.deleteObject(bucket, objectPath);
 }
 
 /**
@@ -226,7 +291,6 @@ async function processEligibleVerification(params: {
         }
       }
 
-      // Limpiar siempre los campos primarios presentes o ya vaciados.
       for (const field of fieldsToClear) {
         updatePayload[field] = FieldValue.delete();
       }
@@ -248,7 +312,7 @@ async function processEligibleVerification(params: {
 }
 
 /**
- * Ejecuta un lote de retención sobre identity_verifications revisadas.
+ * Ejecuta retención sobre candidatos con reviewed_at vencido (paginado).
  */
 export async function deleteExpiredVerificationDocuments(
   options: DeleteExpiredVerificationDocumentsOptions = {},
@@ -258,15 +322,18 @@ export async function deleteExpiredVerificationDocuments(
     options.olderThanDays,
     DEFAULT_RETENTION_OLDER_THAN_DAYS,
   );
-  const limit =
-    typeof options.limit === "number" && options.limit >= 1
-      ? Math.min(Math.floor(options.limit), 200)
-      : DEFAULT_RETENTION_BATCH_LIMIT;
+  const pageSize = resolveRetentionPageSize(options.limit, DEFAULT_RETENTION_PAGE_SIZE);
+  const maxDocumentsPerRun = resolveRetentionMaxDocumentsPerRun(
+    options.maxDocumentsPerRun,
+    DEFAULT_RETENTION_MAX_DOCUMENTS_PER_RUN,
+  );
   const now = options.now ?? new Date();
   const cutoff = computeRetentionCutoffUtc(now, olderThanDays);
   const expectedBucket =
     options.expectedBucket ?? getClientEnv().NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? "";
   const storage = options.storage ?? createFirebaseRetentionStorageAdapter();
+  const candidateQuery =
+    options.candidateQuery ?? createFirebaseRetentionCandidateQueryPort();
   const onlyUserId =
     typeof options.onlyUserId === "string" && options.onlyUserId.trim().length > 0
       ? options.onlyUserId.trim()
@@ -276,6 +343,10 @@ export async function deleteExpiredVerificationDocuments(
     dryRun,
     olderThanDays,
     cutoffIso: cutoff.toISOString(),
+    pageSize,
+    maxDocumentsPerRun,
+    pagesFetched: 0,
+    hasMore: false,
     evaluated: 0,
     eligible: 0,
     processed: 0,
@@ -293,62 +364,47 @@ export async function deleteExpiredVerificationDocuments(
     return summary;
   }
 
-  const firestore = getFirebaseAdminFirestore();
-  const snapshot = onlyUserId
-    ? await firestore
-        .collection("users")
-        .doc(onlyUserId)
-        .collection("identity_verifications")
-        .where("status", "in", [...RETENTION_REVIEWED_STATUSES])
-        .limit(limit)
-        .get()
-    : await firestore
-        .collectionGroup("identity_verifications")
-        .where("status", "in", [...RETENTION_REVIEWED_STATUSES])
-        .limit(limit)
-        .get();
-
-  summary.evaluated = snapshot.size;
-
   console.info("[retention] run started", {
     dryRun,
     olderThanDays,
-    limit,
+    pageSize,
+    maxDocumentsPerRun,
     onlyUserId: onlyUserId ? maskUserId(onlyUserId) : undefined,
-    evaluated: summary.evaluated,
+    statuses: RETENTION_REVIEWED_STATUSES,
   });
 
-  for (const doc of snapshot.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    const userId = doc.ref.parent.parent?.id;
-    if (!userId) {
-      summary.skipped += 1;
-      continue;
-    }
-
-    if (onlyUserId && userId !== onlyUserId) {
-      summary.skipped += 1;
-      continue;
-    }
-
-    const reason = evaluateRetentionEligibility(data, cutoff);
-    if (reason !== "eligible") {
-      summary.skipped += 1;
-      continue;
-    }
-
-    summary.eligible += 1;
-    await processEligibleVerification({
-      dryRun,
-      expectedBucket,
-      storage,
-      userId,
-      verificationId: doc.id,
-      data,
+  const iteration = await iterateRetentionCandidates(
+    candidateQuery,
+    {
       cutoff,
-      summary,
-    });
-  }
+      pageSize,
+      maxDocumentsPerRun,
+      onlyUserId,
+    },
+    async (document) => {
+      const reason = evaluateRetentionEligibility(document.data, cutoff);
+      if (reason !== "eligible") {
+        summary.skipped += 1;
+        return;
+      }
+
+      summary.eligible += 1;
+      await processEligibleVerification({
+        dryRun,
+        expectedBucket,
+        storage,
+        userId: document.userId,
+        verificationId: document.id,
+        data: document.data,
+        cutoff,
+        summary,
+      });
+    },
+  );
+
+  summary.evaluated = iteration.evaluated;
+  summary.pagesFetched = iteration.pagesFetched;
+  summary.hasMore = iteration.hasMore;
 
   console.info("[retention] run finished", {
     dryRun: summary.dryRun,
@@ -361,9 +417,16 @@ export async function deleteExpiredVerificationDocuments(
     storageDeleted: summary.storageDeleted,
     storageAlreadyGone: summary.storageAlreadyGone,
     errors: summary.errors,
+    pagesFetched: summary.pagesFetched,
+    hasMore: summary.hasMore,
   });
 
   return summary;
 }
 
-export { parseOlderThanDays, DEFAULT_RETENTION_OLDER_THAN_DAYS };
+export {
+  parseOlderThanDays,
+  DEFAULT_RETENTION_OLDER_THAN_DAYS,
+  DEFAULT_RETENTION_PAGE_SIZE,
+  DEFAULT_RETENTION_MAX_DOCUMENTS_PER_RUN,
+};
