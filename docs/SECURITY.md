@@ -82,6 +82,20 @@ Sin ese claim, denegar aunque el usuario exista en Firebase Auth.
 - `POST`/`DELETE /api/auth/session` validan `Origin` (**403** si falta o no coincide)
 - `SameSite` **no** es la única protección
 
+## Formulario de login (submit nativo)
+
+Sin JavaScript (o con hidratación fallida), un `<form>` sin `method` usa **GET** y puede dejar `email`/`password` en la URL, historial y logs.
+
+Defensa en `LoginForm` (Firebase):
+
+- `method="post"` y `action="#"` (nunca GET ni action hacia `/login` que procese credenciales).
+- `preventDefault` en `onSubmit` cuando hay JS.
+- Botón `type="button"` deshabilitado hasta que el cliente esté listo; luego `type="submit"`.
+- `<noscript>` con: «Necesitás JavaScript habilitado para iniciar sesión.»
+- Helpers en `src/features/auth/schemas/login-form-defense.ts`.
+
+No hay endpoint POST que procese email/password; el flujo con JS sigue siendo Firebase Client → `POST /api/auth/session`.
+
 ## Revocación
 
 - Logout normal: borrar Session Cookie (+ `signOut` en cliente). **No** revocar refresh tokens por defecto.
