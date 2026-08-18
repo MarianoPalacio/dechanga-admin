@@ -340,3 +340,24 @@ Formato: fecha, contexto, decisión, consecuencias.
 8. Sin cambios de negocio: conservar `dni_number`, borrar solo paths sensibles, marcar `documents_deleted_at`, no reprocesar ya borrados.
 
 **Impacto:** Cobertura completa de elegibles a escala; lecturas adicionales de docs ya marcados con `documents_deleted_at` (skip barato). Sin el índice compuesto la retención no arranca (`FAILED_PRECONDITION`).
+
+---
+
+## ADR-022 — Listado, detalle y eliminación lógica de jobs
+
+**Fecha:** 2026-08-18  
+**Estado:** Aceptada
+
+**Contexto:** El cliente necesita ver publicaciones y ocultarlas desde el panel sin aprobación previa ni estados nuevos en la app móvil.
+
+**Decisión:**
+
+1. Dominio real: colección top-level `jobs`. UI “Publicaciones”, rutas `/jobs` y `/jobs/[id]`.
+2. No escribir `jobs.status`. No Pausar/Reactivar/Cancelar. No `admin_moderation_status`.
+3. Listado: `orderBy created_at DESC` + cursor `startAfter(snapshot)`. Single-field index. El listado **depende** de `created_at`; auditoría 2026-08-18: 25/25 jobs lo tienen válido.
+4. Soft-delete: `is_deleted=true` + `admin_deleted_at` + `admin_deleted_by` en transacción.
+5. Prohibido si `status==finished` o `isTaken==true` (flujo comercial activo). Idempotente si ya eliminada.
+6. No tocar applications, negotiation, payments, Flutter, reglas ni Functions.
+7. Contacto: `mailto` + subject genérico, sin body.
+
+**Impacto:** Compatible con el contrato móvil existente. Riesgo residual: no todas las pantallas Flutter están en este repo para auditar el filtro `is_deleted`.

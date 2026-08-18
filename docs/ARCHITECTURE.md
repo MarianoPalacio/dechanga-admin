@@ -29,7 +29,7 @@ Definidos en `src/config/modules.ts`:
 | ------------- | ---------- |
 | verifications | sí         |
 | users         | no         |
-| jobs          | no         |
+| jobs          | sí         |
 | applications  | no         |
 | reports       | no         |
 | statistics    | no         |
@@ -68,13 +68,15 @@ src/
   app/
     (auth)/login/
     (admin)/verifications/
+    (admin)/jobs/
     api/health/
     api/auth/session/
   components/layout/
   config/ (app, auth, modules)
   features/
     auth/components|services|schemas/
-    verifications/components/
+    verifications/{types,schemas,services,components,lib,actions}
+    jobs/{types,schemas,services,components,actions}
   lib/
     auth/ (session, firebase-session, authorization, types, origins)
     env/
@@ -105,6 +107,7 @@ Rutas de datos usadas por la app móvil (no inventadas por este panel):
 ```text
 users/{uid}
 users/{uid}/identity_verifications/{verificationId}
+jobs/{jobId}
 ```
 
 ### Gate 3.1 — lectura administrativa (listado)
@@ -188,6 +191,16 @@ A los 3 días desde `reviewed_at` se eliminan de Storage los objetos de `dni_pho
 **Nunca** eliminar toda la carpeta `users/{uid}/`.
 
 La app móvil ignorará los campos adicionales.
+
+## Publicaciones (`jobs`)
+
+- **Listado:** `/jobs` — `collection("jobs").orderBy("created_at", "desc")` + `startAfter` por snapshot del cursor. Página de 50. Dueños vía `users/{created_by}`.
+- **Dependencia de fecha:** Firestore excluye del `orderBy("created_at")` los docs sin ese campo. Verificación en producción (2026-08-18): 25/25 jobs tienen `created_at` válido.
+- **Detalle:** `/jobs/[id]` (document id). Título, descripción, categoría, fecha, presupuesto, ubicación resumida, foto https, status, is_deleted, nombre/email. Sin DNI ni identity_verifications.
+- **Contacto:** `mailto:` con asunto fijo; sin body ni SMTP.
+- **Eliminación:** transacción; `is_deleted=true`, `admin_deleted_at`, `admin_deleted_by`. No cambia `status`. Bloquea `finished` e `isTaken`. Idempotente si ya estaba eliminada.
+- **Índice:** single-field `created_at` DESC. Sin compuestos nuevos.
+- **Riesgo:** no hay código FlutterFlow para probar que todas las pantallas filtran `is_deleted`.
 
 ## Restricciones
 

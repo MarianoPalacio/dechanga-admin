@@ -6,6 +6,12 @@ No forma parte del proyecto FlutterFlow. No modifica la aplicación móvil.
 
 ## Estado actual
 
+**Listado y moderación de publicaciones (`jobs`):**
+
+- `/jobs` (cursor `created_at DESC`) y `/jobs/[id]`
+- Contacto por `mailto` (sin SMTP)
+- Ocultar: `is_deleted=true` + auditoría admin (sin borrar el documento)
+
 **Gate 3.5 — Retención de documentación sensible:**
 
 - Historial/filtros (3.4), detalle, aprobar/rechazar (3.3)
@@ -63,3 +69,4 @@ Ver [DEPLOY_LIGHTSAIL.md](docs/DEPLOY_LIGHTSAIL.md) — Ubuntu 24.04, Node 22, N
 - [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
 - [DECISIONS.md](docs/DECISIONS.md)
 - [SECURITY.md](docs/SECURITY.md)
+- [JOBS_MODERATION_PROPOSAL.md](docs/JOBS_MODERATION_PROPOSAL.md)

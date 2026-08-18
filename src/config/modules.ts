@@ -7,7 +7,7 @@
 export const modules = {
   verifications: true,
   users: false,
-  jobs: false,
+  jobs: true,
   applications: false,
   reports: false,
   statistics: false,

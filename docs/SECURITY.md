@@ -122,3 +122,11 @@ Fuera de alcance de Gate 2. Reevaluar más adelante si hay abuso de Auth.
 - Sin contraseñas, private keys ni tokens completos.
 - Sin DNI, sin imágenes, sin datos personales innecesarios.
 - Mensajes de error comprensibles sin detalle interno sensible.
+
+## Publicaciones (eliminación administrativa)
+
+- Solo Server Action + transacción Admin SDK. El cliente envía únicamente `jobId`.
+- Soft-delete: `is_deleted`; no se borra el documento ni se cambia `status`.
+- Auditoría: `admin_deleted_at`, `admin_deleted_by` (uid de sesión, nunca del body).
+- `mailto` no persiste el mensaje; sin SMTP.
+- Logs de jobs: sin título, email, foto ni descripción.
